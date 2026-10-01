@@ -134,6 +134,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         screensProvider: FocusScreenProvider.currentScreens
     )
     private var cancellables = Set<AnyCancellable>()
+    /// False in a unit-test host, which must not start system-wide services.
+    private var didStartServices = false
     private var isTerminating = false
     private var terminationShutdownCoordinator: TerminationShutdownCoordinator?
     private var controlTransport: ToolBoxControlTransport?
@@ -182,6 +184,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     public func applicationDidFinishLaunching(_ notification: Notification) {
         // Belt-and-suspenders with Info.plist LSUIElement.
         NSApp.setActivationPolicy(.accessory)
+        // Tests use their own fakes; see TestHostEnvironment.
+        guard !TestHostEnvironment.isHostingTests() else {
+            logger.notice("Hosting unit tests; skipping launch services")
+            return
+        }
+        didStartServices = true
         screenshotPreview.onClose = { [weak self] in
             self?.screenshotCoordinator.previewClosed()
         }
@@ -289,6 +297,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard didStartServices else { return .terminateNow }
         guard !isTerminating else { return .terminateLater }
         isTerminating = true
         stopNonAudioServices()
@@ -307,7 +316,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationWillTerminate(_ notification: Notification) {
         DevRuntimeLogCapture.shared.stop()
-        guard !isTerminating else { return }
+        guard didStartServices, !isTerminating else { return }
         stopNonAudioServices()
         audioRouting.stop()
     }

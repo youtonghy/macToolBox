@@ -28,6 +28,8 @@
 
 授权后不要移动应用包。替换同一签名身份的新版本时，旧辅助服务会在新版应用首次连接时自动退出，无需手动关闭授权模式。没有 Team ID 的签名（本地证书或 ad-hoc）会让系统把服务的启动约束固定到辅助服务的代码哈希上，每次重新编译或更新后 launchd 都会拒绝启动它（`launchctl print system/com.youtonghy.toolbox.power-sampling` 显示 `EX_CONFIG` 与 `needs LWCR update`）。应用会记录注册时的辅助服务代码哈希，启动时（以及采集恢复时）发现不一致就先注销再重新注册服务；重新注册后系统可能要求再次在登录项中批准。正式发布需要验证当前发布证书与嵌套签名；不要用修改后的系统 powermetrics 副本替代系统路径。
 
+单元测试的宿主是一个完整的 ToolBox 应用，与已安装版本共用 bundle id、偏好设置和系统级服务名。它启动时若执行注册检查，会把系统服务改注册到测试构建（launchd 随后以 `Launch Constraint Violation` 拒绝启动），导致已安装版本的采集中断，并在 5 次重启后被自动关闭。因此应用在检测到 XCTest 宿主环境时（`XCTestConfigurationFilePath` 等环境变量）跳过全部启动副作用，包括服务注册检查、CLI 控制通道、快捷键以及显示和音频控制。
+
 本地证书的离线测试可设置 `TOOLBOX_SIGN_TIMESTAMP=none` 跳过嵌套组件签名的时间戳请求。正式分发仍使用默认的时间戳签名；本地测试构建不代表已完成公证。
 
 ## 验收
