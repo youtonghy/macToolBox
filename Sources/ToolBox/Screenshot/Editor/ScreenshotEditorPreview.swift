@@ -7,22 +7,31 @@ struct ScreenshotEditorPreview: @unchecked Sendable {
 }
 
 struct ScreenshotEditorPreviewBuilder: Sendable {
+    /// Upper bound on the preview's width. Height is bounded only through
+    /// `maximumPixelCount`, so long scroll captures keep readable text
+    /// instead of shrinking to fit 2048 px of height.
     let maximumPixelDimension: Int
+    /// Upper bound on preview pixels (16 Mpx = 64 MB of RGBA).
+    let maximumPixelCount: Int
     let maximumBandBytes: Int
 
     init(
         maximumPixelDimension: Int = 2_048,
+        maximumPixelCount: Int = 16_777_216,
         maximumBandBytes: Int = AnnotationRenderer.defaultMaximumBandBytes
     ) {
         self.maximumPixelDimension = max(64, maximumPixelDimension)
+        self.maximumPixelCount = max(4_096, maximumPixelCount)
         self.maximumBandBytes = max(4, maximumBandBytes)
     }
 
     func makeBasePreview(document: ScreenshotDocument) throws -> ScreenshotEditorPreview {
         let dimensions = try ScreenshotPixelDimensions(size: document.baseImage.pixelSize)
+        let sourcePixels = CGFloat(dimensions.width) * CGFloat(dimensions.height)
         let scale = min(
             1,
-            CGFloat(maximumPixelDimension) / CGFloat(max(dimensions.width, dimensions.height))
+            CGFloat(maximumPixelDimension) / CGFloat(dimensions.width),
+            (CGFloat(maximumPixelCount) / sourcePixels).squareRoot()
         )
         let width = max(1, Int((CGFloat(dimensions.width) * scale).rounded()))
         let height = max(1, Int((CGFloat(dimensions.height) * scale).rounded()))

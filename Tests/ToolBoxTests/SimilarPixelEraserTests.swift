@@ -86,7 +86,7 @@ final class SimilarPixelEraserTests: XCTestCase {
         let document = ScreenshotDocument(baseImage: source, annotations: [
             ScreenshotAnnotation(payload: .similarPixels(rect: rect, patch: patch), style: .default)
         ])
-        let builder = ScreenshotEditorPreviewBuilder(maximumPixelDimension: 1000)
+        let builder = ScreenshotEditorPreviewBuilder(maximumPixelDimension: 1000, maximumPixelCount: 10_000)
         let preview = try builder.makeBasePreview(document: document)
         let rendered = try builder.render(document: document, preview: preview)
         XCTAssertEqual(rendered.width, 10)

@@ -107,6 +107,24 @@ enum ScreenshotZoomAdjuster {
     }
 }
 
+/// How large the editor canvas draws the image at zoom 1.
+enum ScreenshotCanvasFit {
+    /// Height/width ratio from which an image counts as a long capture.
+    static let longImageAspectRatio: CGFloat = 3
+
+    /// Ordinary images fit entirely in the viewport. Long captures fit the
+    /// viewport's width and scroll vertically; fitting their height would
+    /// leave a strip a few dozen points wide that even 4× zoom can't read.
+    static func scale(imageSize: CGSize, viewportSize: CGSize) -> CGFloat {
+        let width = imageSize.width > 0 ? imageSize.width : 1
+        let height = imageSize.height > 0 ? imageSize.height : 1
+        let widthScale = viewportSize.width / width
+        let fitScale = min(widthScale, viewportSize.height / height)
+        guard height / width >= longImageAspectRatio else { return fitScale }
+        return min(widthScale, max(fitScale, 1))
+    }
+}
+
 struct ScreenshotCanvasTransform: Equatable, Sendable {
     let imageSize: CGSize
     let viewportSize: CGSize
