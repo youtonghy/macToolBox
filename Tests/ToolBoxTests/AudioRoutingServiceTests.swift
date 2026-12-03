@@ -558,7 +558,7 @@ final class AudioRoutingServiceTests: XCTestCase {
         guard case let .failed(message) = try XCTUnwrap(service.rows.first).state else {
             return XCTFail("Expected missing-default failure from generation 2")
         }
-        XCTAssertEqual(message, "系统默认输出设备不可用")
+        XCTAssertEqual(message, L10n.string("系统默认输出设备不可用"))
 
         await engine.releaseBlockedGeneration()
         await Task.yield()
@@ -566,7 +566,7 @@ final class AudioRoutingServiceTests: XCTestCase {
         guard case let .failed(finalMessage) = try XCTUnwrap(service.rows.first).state else {
             return XCTFail("Late generation 1 result replaced generation 2")
         }
-        XCTAssertEqual(finalMessage, "系统默认输出设备不可用")
+        XCTAssertEqual(finalMessage, L10n.string("系统默认输出设备不可用"))
         _ = await service.shutdown()
     }
 
@@ -807,7 +807,7 @@ final class AudioRoutingServiceTests: XCTestCase {
         guard case let .awaitingAudio(message) = try XCTUnwrap(harness.service.rows.first).state else {
             return XCTFail("Expected awaiting-audio state")
         }
-        XCTAssertEqual(message, "权限、受保护内容或当前无可捕获音频")
+        XCTAssertEqual(message, L10n.string("权限、受保护内容或当前无可捕获音频"))
         _ = await harness.service.shutdown()
         harness.cleanup()
     }

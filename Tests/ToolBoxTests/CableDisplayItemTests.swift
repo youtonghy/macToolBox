@@ -18,7 +18,7 @@ final class CableDisplayItemTests: XCTestCase {
 
         XCTAssertEqual(model.visibleCableItems.count, HardwareMenuLayout.maxCableItemCount)
         XCTAssertEqual(model.hiddenCableCount, 2)
-        XCTAssertEqual(model.cableSectionSubtitle, "显示 3/5 条连接中的链路")
+        XCTAssertEqual(model.cableSectionSubtitle, String(format: L10n.string("显示 %d/%d 条连接中的链路"), 3, 5))
         XCTAssertEqual(
             model.cableListHeight,
             HardwareMenuLayout.cableListHeight(itemCount: HardwareMenuLayout.maxCableItemCount)

@@ -169,7 +169,7 @@ struct ImageToolsRegressionTests {
         guard case let .sourceRetained(target, _, _, _, detail) = result.outcome else {
             Issue.record("\(result.outcome)"); return
         }
-        #expect(detail.contains("源文件未删除"))
+        #expect(detail.hasPrefix(L10n.string("产物已保存，源文件未删除：%@").replacingOccurrences(of: "%@", with: "")))
         #expect(try Data(contentsOf: source) == original)
         #expect(FileManager.default.fileExists(atPath: target.path))
     }

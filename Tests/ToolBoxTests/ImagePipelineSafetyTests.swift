@@ -177,7 +177,7 @@ final class ImagePipelineSafetyTests: XCTestCase {
         guard case let .unsupported(detail) = result.outcome else {
             return XCTFail("动图应被拒绝，实际：\(result.outcome)")
         }
-        XCTAssertTrue(detail.contains("动图"))
+        XCTAssertEqual(detail, String(format: L10n.string("动图（%d 帧）暂不支持压缩/转换，已跳过；换 Hash 不受影响。"), 2))
         // 原件未被改动。
         XCTAssertEqual(CGImageSourceGetCount(CGImageSourceCreateWithURL(url as CFURL, nil)!), 2)
     }
@@ -201,7 +201,7 @@ final class ImagePipelineSafetyTests: XCTestCase {
         guard case let .unsupported(detail) = result.outcome else {
             return XCTFail("16bit 图应被拒绝，实际：\(result.outcome)")
         }
-        XCTAssertTrue(detail.contains("位深"))
+        XCTAssertEqual(detail, String(format: L10n.string("位深 %d bit 的图像暂不支持重编码（避免降级为 8 bit），已跳过。"), 16))
     }
 
     // MARK: - F5 像素预算

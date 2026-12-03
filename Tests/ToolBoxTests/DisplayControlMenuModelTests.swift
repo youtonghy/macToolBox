@@ -23,7 +23,7 @@ final class DisplayControlMenuModelTests: XCTestCase {
         let model = DisplayControlMenuModel(service: service, displaySettingsOpener: opener)
 
         XCTAssertFalse(model.openSystemDisplaySettings())
-        XCTAssertEqual(model.systemSettingsErrorText, "无法打开系统显示设置")
+        XCTAssertEqual(model.systemSettingsErrorText, L10n.string("无法打开系统显示设置"))
     }
 
     func testCanceledPendingClearDoesNotRemoveReplacementValue() async throws {
