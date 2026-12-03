@@ -80,7 +80,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
                     guard let self else { return }
                     if locked {
                         self.sleepReasons.insert("lock")
-                        self.suspend(reason: "屏幕已锁定，解锁后自动恢复")
+                        self.suspend(reason: L10n.string("屏幕已锁定，解锁后自动恢复"))
                     } else {
                         self.sleepReasons.remove("lock")
                         self.recoveryFailures = 0
@@ -97,7 +97,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
                 forName: name, object: nil, queue: .main) { [weak self] _ in
                     MainActor.assumeIsolated {
                         self?.sleepReasons.insert(key)
-                        self?.suspend(reason: "已暂停，开盖唤醒后自动恢复")
+                        self?.suspend(reason: L10n.string("已暂停，开盖唤醒后自动恢复"))
                     }
                 })
         }
@@ -191,7 +191,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
             if let screen {
                 overlay.setFrame(screen.frame, display: false)
             }
-            suspend(reason: "内建显示器变化，等待恢复实时效果")
+            suspend(reason: L10n.string("内建显示器变化，等待恢复实时效果"))
         }
     }
 
@@ -216,13 +216,13 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
         resumeWanted = true
         model.setActive(true)
         guard sleepReasons.isEmpty else {
-            suspend(reason: "等待屏幕唤醒后自动恢复")
+            suspend(reason: L10n.string("等待屏幕唤醒后自动恢复"))
             return
         }
         guard model.sensor.isSupported else {
             resumeWanted = false
             model.setActive(false)
-            failureStatus = "未找到兼容的铰链传感器"
+            failureStatus = L10n.string("未找到兼容的铰链传感器")
             model.statusText = failureStatus!
             if !automatically { onFailure() }
             return
@@ -231,7 +231,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
         starting = true
         generation += 1
         let token = generation
-        model.statusText = "正在请求桌面捕获…"
+        model.statusText = L10n.string("正在请求桌面捕获…")
         if !automatically {
             // User-initiated start: surface the system prompt once if needed.
             _ = Permissions.requestScreenCapture()
@@ -304,7 +304,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
                 }
                 starting = false
                 if !sleepReasons.isEmpty {
-                    suspend(reason: "保留画面，等待开盖继续")
+                    suspend(reason: L10n.string("保留画面，等待开盖继续"))
                     return
                 }
                 recoveryTimer?.invalidate()
@@ -313,7 +313,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
                     previewUntil = Date().addingTimeInterval(8)
                     previewRequested = false
                 }
-                model.statusText = previewOnly ? "预览中（8 秒）" : "Duo 效果已启用"
+                model.statusText = L10n.string(previewOnly ? "预览中（8 秒）" : "Duo 效果已启用")
                 logger.info("Duo capture started")
                 resumeRendering()
             } catch {
@@ -325,11 +325,11 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
                 if automatically || !sleepReasons.isEmpty {
                     recoveryFailures += 1
                     nextRecoveryAttempt = Date().addingTimeInterval(DuoEffectPolicy.retryDelay(failures: recoveryFailures))
-                    suspend(reason: "等待解锁或桌面捕获恢复：\(error.localizedDescription)")
+                    suspend(reason: String(format: L10n.string("等待解锁或桌面捕获恢复：%@"), error.localizedDescription))
                     return
                 }
-                failureStatus = "无法启动：\(error.localizedDescription)。请检查系统设置 → 隐私与安全性 → 屏幕录制权限。"
-                stop(reason: "已停止")
+                failureStatus = String(format: L10n.string("无法启动：%@。请检查系统设置 → 隐私与安全性 → 屏幕录制权限。"), error.localizedDescription)
+                stop(reason: L10n.string("已停止"))
                 onFailure()
             }
         }
@@ -367,14 +367,14 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
             recoveryTimer = nil
             startedAt = Date()
             resumeRendering()
-            model.statusText = "开盖继续显示 · 窗口与画面已保留"
+            model.statusText = L10n.string("开盖继续显示 · 窗口与画面已保留")
             logger.info("Duo effect resumed using existing stream and renderer")
             return
         }
         // Wake recovery must never open a fresh permission prompt by itself.
         guard CGPreflightScreenCaptureAccess() else {
             nextRecoveryAttempt = Date().addingTimeInterval(5)
-            suspend(reason: "等待屏幕录制权限恢复；若权限已撤销，请到系统设置重新允许")
+            suspend(reason: L10n.string("等待屏幕录制权限恢复；若权限已撤销，请到系统设置重新允许"))
             return
         }
         start(automatically: true)
@@ -418,7 +418,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
                   ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value == id
               }), CGDisplayIsBuiltin(id) != 0, CGDisplayIsActive(id) != 0 else {
             screenConfigurationChanged()
-            suspend(reason: "等待 MacBook 内建屏幕恢复")
+            suspend(reason: L10n.string("等待 MacBook 内建屏幕恢复"))
             return
         }
         if overlay.frame != targetScreen.frame {
@@ -426,7 +426,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
             return
         }
         if Date().timeIntervalSince(model.sensor.lastSuccessfulUpdate) > 2 {
-            suspend(reason: "等待铰链数据恢复后自动继续")
+            suspend(reason: L10n.string("等待铰链数据恢复后自动继续"))
             return
         }
         if !receivedFrame && Date().timeIntervalSince(startedAt) > 8 {
@@ -434,12 +434,12 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
             stream = nil
             if let stalledStream { Task { try? await stalledStream.stopCapture() } }
             nextRecoveryAttempt = Date().addingTimeInterval(2)
-            suspend(reason: "等待唤醒后的桌面画面，正在重新连接")
+            suspend(reason: L10n.string("等待唤醒后的桌面画面，正在重新连接"))
             return
         }
         let previewActive = Date() < previewUntil
         if previewOnly && !previewActive {
-            stop(reason: "预览已结束")
+            stop(reason: L10n.string("预览已结束"))
             return
         }
         // A static desktop may legitimately produce no new complete frames.
@@ -466,10 +466,10 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
         ))
         statusTick += 1
         if statusTick % 30 == 0 {
-            let state = overlay.isVisible ? "效果显示中" : "原桌面"
+            let state = L10n.string(overlay.isVisible ? "效果显示中" : "原桌面")
             model.statusText = previewOnly
-                ? "预览中（8 秒）"
-                : "\(state) · 铰链 \(Int(model.sensor.angle))° · 终点 \(Int(model.openAngle))°"
+                ? L10n.string("预览中（8 秒）")
+                : String(format: L10n.string("%@ · 铰链 %d° · 终点 %d°"), state, Int(model.sensor.angle), Int(model.openAngle))
         }
     }
 
@@ -491,7 +491,7 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
             self.stream = nil
             recoveryFailures += 1
             nextRecoveryAttempt = Date().addingTimeInterval(DuoEffectPolicy.retryDelay(failures: recoveryFailures))
-            suspend(reason: "捕获暂时中断，解锁后自动重试：\(error.localizedDescription)")
+            suspend(reason: String(format: L10n.string("捕获暂时中断，解锁后自动重试：%@"), error.localizedDescription))
         }
     }
 
@@ -525,9 +525,9 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
         case noInternalDisplay, cannotExcludeSelf, noGPU
         var errorDescription: String? {
             switch self {
-            case .noInternalDisplay: return "未找到内建显示屏"
-            case .cannotExcludeSelf: return "无法排除自身窗口，为避免重复捕获已取消"
-            case .noGPU: return "Metal 不可用"
+            case .noInternalDisplay: return L10n.string("未找到内建显示屏")
+            case .cannotExcludeSelf: return L10n.string("无法排除自身窗口，为避免重复捕获已取消")
+            case .noGPU: return L10n.string("Metal 不可用")
             }
         }
     }

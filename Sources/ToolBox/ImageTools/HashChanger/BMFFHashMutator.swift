@@ -14,7 +14,7 @@ enum BMFFHashMutator {
 
         var description: String {
             switch self {
-            case let .malformed(detail): return "容器结构异常：\(detail)"
+            case let .malformed(detail): return String(format: L10n.string("容器结构异常：%@"), detail)
             }
         }
     }
@@ -22,7 +22,7 @@ enum BMFFHashMutator {
     private static let free = Data("free".utf8)
 
     static func mutate(_ data: Data, payload: Data) throws -> Data {
-        guard data.count >= 8 else { throw Error.malformed("文件过短。") }
+        guard data.count >= 8 else { throw Error.malformed(L10n.string("文件过短。")) }
 
         // 1) 剥离此前追加的尾部 free box（可能因 mdat size==0 被吞并，
         //    因此按标记反查而不是按盒遍历）。
@@ -38,9 +38,9 @@ enum BMFFHashMutator {
             var boxSize = Int(readUInt32BE(base, at: index))
             if boxSize == 1 {
                 // 64 位大盒：size==1 时真实长度在 largesize 字段。
-                guard index + 16 <= base.endIndex else { throw Error.malformed("largesize 越界。") }
+                guard index + 16 <= base.endIndex else { throw Error.malformed(L10n.string("largesize 越界。")) }
                 guard let size = Int(exactly: readUInt64BE(base, at: index + 8)) else {
-                    throw Error.malformed("largesize 超出范围。")
+                    throw Error.malformed(L10n.string("largesize 超出范围。"))
                 }
                 boxSize = size
                 headerSize = 16
@@ -49,12 +49,12 @@ enum BMFFHashMutator {
                 boxSize = base.endIndex - index
             }
             guard boxSize >= headerSize, boxSize <= base.endIndex - index else {
-                throw Error.malformed("box 长度越界。")
+                throw Error.malformed(L10n.string("box 长度越界。"))
             }
             index += boxSize
         }
         if index != base.endIndex {
-            throw Error.malformed("尾部残留不完整盒头。")
+            throw Error.malformed(L10n.string("尾部残留不完整盒头。"))
         }
 
         // 3) 尾部追加新 free box。

@@ -14,7 +14,7 @@ final class LidAngleSensor: ObservableObject {
     @Published private(set) var isSupported = false
     /// The device is open and the poll timer is running.
     @Published private(set) var isAvailable = false
-    @Published private(set) var statusText = "正在查找铰链传感器…"
+    @Published private(set) var statusText = L10n.string("正在查找铰链传感器…")
 
     private var manager: IOHIDManager?
     private var device: IOHIDDevice?
@@ -49,21 +49,21 @@ final class LidAngleSensor: ObservableObject {
         }
         guard let device else {
             isAvailable = false
-            statusText = "此设备不支持铰链传感器"
+            statusText = L10n.string("此设备不支持铰链传感器")
             return
         }
 
         if !deviceOpen {
             guard IOHIDDeviceOpen(device, noOptions) == kIOReturnSuccess else {
                 isAvailable = false
-                statusText = "传感器无法打开"
+                statusText = L10n.string("传感器无法打开")
                 return
             }
             deviceOpen = true
         }
 
         isAvailable = true
-        statusText = "此设备支持铰链传感器"
+        statusText = L10n.string("此设备支持铰链传感器")
         schedulePolling()
         poll()
     }
@@ -101,7 +101,7 @@ final class LidAngleSensor: ObservableObject {
         self.manager = manager
 
         guard IOHIDManagerOpen(manager, noOptions) == kIOReturnSuccess else {
-            statusText = "HID 服务不可用"
+            statusText = L10n.string("HID 服务不可用")
             return
         }
 
@@ -131,13 +131,13 @@ final class LidAngleSensor: ObservableObject {
             for candidate in devices where canRead(candidate) {
                 device = candidate
                 isSupported = true
-                statusText = "此设备支持铰链传感器"
+                statusText = L10n.string("此设备支持铰链传感器")
                 return
             }
         }
 
         isSupported = false
-        statusText = "此设备不支持铰链传感器"
+        statusText = L10n.string("此设备不支持铰链传感器")
     }
 
     private func canRead(_ candidate: IOHIDDevice) -> Bool {

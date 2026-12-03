@@ -216,7 +216,7 @@ final class ScreenshotEditorModel: ObservableObject {
             )
             try add(payload)
         } catch AnnotationError.invalidText {
-            errorMessage = "请输入文字"
+            errorMessage = L10n.string("请输入文字")
         } catch {
             errorMessage = localized(error)
         }
@@ -247,7 +247,11 @@ final class ScreenshotEditorModel: ObservableObject {
                 try Task.checkCancellation()
                 guard descriptor.state == .ready else {
                     pendingOCRSettings = settings
-                    ocrDownloadPrompt = "\(selectionLabel(settings.selection)) 模型需要安装 \(Self.byteCountFormatter.string(fromByteCount: descriptor.downloadByteCount)) 的本地资源。文件仅保存在本机。"
+                    ocrDownloadPrompt = String(
+                        format: L10n.string("%@ 模型需要安装 %@ 的本地资源。文件仅保存在本机。"),
+                        selectionLabel(settings.selection),
+                        Self.byteCountFormatter.string(fromByteCount: descriptor.downloadByteCount)
+                    )
                     showsOCRDownloadPrompt = true
                     return
                 }
@@ -350,7 +354,7 @@ final class ScreenshotEditorModel: ObservableObject {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
-            errorMessage = "无法复制识别文字"
+            errorMessage = L10n.string("无法复制识别文字")
             return
         }
         errorMessage = nil
@@ -447,10 +451,10 @@ final class ScreenshotEditorModel: ObservableObject {
         ocrResult = result
         if case let .text(document) = result {
             ocrDocument = document
-            errorMessage = document.lines.isEmpty ? "未识别到文字" : nil
+            errorMessage = document.lines.isEmpty ? L10n.string("未识别到文字") : nil
         } else {
             ocrDocument = nil
-            errorMessage = result.plainText.isEmpty ? "未识别到内容" : nil
+            errorMessage = result.plainText.isEmpty ? L10n.string("未识别到内容") : nil
         }
     }
 
@@ -628,32 +632,32 @@ final class ScreenshotEditorModel: ObservableObject {
     private func localized(_ error: Error) -> String {
         switch error {
         case AnnotationRenderError.exportTooLarge:
-            return "图片超过 512 MiB 导出上限"
+            return L10n.string("图片超过 512 MiB 导出上限")
         case AnnotationRenderError.bandTooLarge:
-            return "图片过大，无法生成编辑预览"
+            return L10n.string("图片过大，无法生成编辑预览")
         case AnnotationRenderError.contextCreationFailed:
-            return "无法创建图像缓冲区"
+            return L10n.string("无法创建图像缓冲区")
         case AnnotationRenderError.fileMappingFailed:
-            return "无法创建安全的导出缓存"
+            return L10n.string("无法创建安全的导出缓存")
         case ScrollCaptureError.corruptMetadata:
-            return "滚动截图数据已损坏"
+            return L10n.string("滚动截图数据已损坏")
         case ScrollCaptureError.storageFailure:
-            return "无法读取滚动截图数据"
+            return L10n.string("无法读取滚动截图数据")
         case OCRModelDownloadError.consentRequired:
-            return "需要确认后才能下载 OCR 模型"
+            return L10n.string("需要确认后才能下载 OCR 模型")
         case OCRFeatureServiceError.modelNotInstalled:
-            return "本地 OCR 模型尚未安装"
+            return L10n.string("本地 OCR 模型尚未安装")
         case OCRFeatureServiceError.modelUnavailable:
-            return "所选 OCR 模型未包含在当前签名清单中"
+            return L10n.string("所选 OCR 模型未包含在当前签名清单中")
         case OCRFeatureServiceError.workerUnavailable:
-            return "本地 OCR Worker 尚未打包"
+            return L10n.string("本地 OCR Worker 尚未打包")
         case OCRSettingsError.unavailablePipeline:
-            return "所选 OCR 模型当前不可用"
+            return L10n.string("所选 OCR 模型当前不可用")
         case let PaddleOCRInferenceError.sessionCreationFailed(message),
              let PaddleOCRInferenceError.inferenceFailed(message):
-            return "本地 OCR 失败：\(message)"
+            return String(format: L10n.string("本地 OCR 失败：%@"), message)
         default:
-            return "处理失败：\(error.localizedDescription)"
+            return String(format: L10n.string("处理失败：%@"), error.localizedDescription)
         }
     }
 
@@ -672,7 +676,7 @@ final class ScreenshotEditorModel: ObservableObject {
         do {
             try ocrSettingsStore.save(settings)
         } catch {
-            errorMessage = "无法保存 OCR 模型选择"
+            errorMessage = L10n.string("无法保存 OCR 模型选择")
         }
     }
 
@@ -1110,8 +1114,8 @@ private struct OCRResultPanel: View {
                 Image(systemName: model.ocrSelection.isFiltering ? "checkmark.square" : "text.alignleft")
                     .foregroundStyle(.secondary)
                 Text(model.ocrSelection.isFiltering
-                     ? "已选 \(model.ocrSelection.selectedLineIDs.count) / \(document.lines.count) 行"
-                     : "共 \(document.lines.count) 行")
+                     ? String(format: L10n.string("已选 %d / %d 行"), model.ocrSelection.selectedLineIDs.count, document.lines.count)
+                     : String(format: L10n.string("共 %d 行"), document.lines.count))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 Spacer()
@@ -1119,13 +1123,13 @@ private struct OCRResultPanel: View {
             ScrollView {
                 let text = model.displayedOCRDocument?.plainText ?? ""
                 Text(text.isEmpty
-                     ? (model.ocrSelection.isFiltering ? "未选择识别区块" : "未识别到文字")
+                     ? L10n.string(model.ocrSelection.isFiltering ? "未选择识别区块" : "未识别到文字")
                      : text)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                     .textSelection(.enabled)
             }
         case let .structured(document):
-            Text("布局块：\(document.blocks.count)")
+            Text(String(format: L10n.string("布局块：%d"), document.blocks.count))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ScrollView {
@@ -1146,7 +1150,7 @@ private struct OCRResultPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         case let .document(document):
-            Text("文档块：\(document.blocks.count)")
+            Text(String(format: L10n.string("文档块：%d"), document.blocks.count))
                 .font(.caption)
                 .foregroundStyle(.secondary)
             ScrollView {
@@ -1536,7 +1540,7 @@ final class ScreenshotPreviewController: NSObject, NSWindowDelegate {
                 guard let self, self.generation == currentGeneration else { return }
                 self.previewWorkerTask = nil
                 window.contentViewController = NSHostingController(
-                    rootView: Text("无法打开截图：\(error.localizedDescription)")
+                    rootView: Text(String(format: L10n.string("无法打开截图：%@"), error.localizedDescription))
                         .foregroundStyle(.red)
                         .padding(24)
                 )
@@ -1545,7 +1549,7 @@ final class ScreenshotPreviewController: NSObject, NSWindowDelegate {
     }
 
     private func configure(window: NSWindow) {
-        window.title = "截图编辑"
+        window.title = L10n.string("截图编辑")
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.contentMinSize = NSSize(width: 820, height: 540)
         window.setContentSize(NSSize(width: 1_100, height: 760))

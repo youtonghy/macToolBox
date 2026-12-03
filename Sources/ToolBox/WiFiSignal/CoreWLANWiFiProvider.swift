@@ -122,7 +122,7 @@ final class CoreWLANWiFiProvider: WiFiSnapshotProviding {
 
     private func securityText(_ value: CWSecurity) -> String? {
         switch value {
-        case .none: return "开放网络"
+        case .none: return L10n.string("开放网络")
         case .WEP, .dynamicWEP: return "WEP"
         case .wpaPersonal: return "WPA Personal"
         case .wpaPersonalMixed: return "WPA/WPA2 Personal"

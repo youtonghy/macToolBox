@@ -33,9 +33,9 @@ enum ImageCapabilities {
         if canEncode(format) { return nil }
         switch format {
         case .avif:
-            return "此系统版本不支持 AVIF 编码，需要 macOS 15 或更高版本。"
+            return L10n.string("此系统版本不支持 AVIF 编码，需要 macOS 15 或更高版本。")
         default:
-            return "此系统版本不支持编码 \(format.rawValue.uppercased()) 格式。"
+            return String(format: L10n.string("此系统版本不支持编码 %@ 格式。"), format.rawValue.uppercased())
         }
     }
 }

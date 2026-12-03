@@ -4,7 +4,7 @@ import Foundation
 /// Owns Duo effect state shared by the coordinator and the settings UI.
 @MainActor
 final class DuoEffectModel: ObservableObject {
-    @Published var statusText = "未启用"
+    @Published var statusText = L10n.string("未启用")
     /// The user wants the effect on (it may still be suspended for sleep/lock).
     @Published private(set) var isActive = false
     @Published private(set) var calibrationMessage = ""
@@ -44,16 +44,16 @@ final class DuoEffectModel: ObservableObject {
     @discardableResult
     func saveOpenAngle() -> Bool {
         guard sensor.isAvailable else {
-            calibrationMessage = "等待铰链数据…"
+            calibrationMessage = L10n.string("等待铰链数据…")
             return false
         }
         let value = sensor.angle
         guard value.isFinite, (1...180).contains(value) else {
-            calibrationMessage = "角度数据无效，请打开屏幕后重试"
+            calibrationMessage = L10n.string("角度数据无效，请打开屏幕后重试")
             return false
         }
         openAngle = value
-        calibrationMessage = "已保存展开终点 \(Int(value.rounded()))°"
+        calibrationMessage = String(format: L10n.string("已保存展开终点 %d°"), Int(value.rounded()))
         return true
     }
 

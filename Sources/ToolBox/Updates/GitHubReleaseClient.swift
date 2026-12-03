@@ -3,7 +3,7 @@ import Foundation
 enum GitHubReleaseClientError: LocalizedError {
     case invalidResponse
 
-    var errorDescription: String? { "GitHub 返回了无效的更新信息。" }
+    var errorDescription: String? { L10n.string("GitHub 返回了无效的更新信息。") }
 }
 
 protocol AppReleaseFetching: Sendable {

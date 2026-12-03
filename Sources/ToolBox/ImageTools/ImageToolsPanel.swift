@@ -59,7 +59,7 @@ final class ImageToolsPanelModel: ObservableObject {
         self.rehasher = rehasher
         // 运行时能力探测决定格式下拉项（AVIF 视系统而定）；
         // 转换模式不提供“保持原格式”（否则语义退化为压缩）。
-        var formats: [(String, ImageFormat?)] = [("保持原格式", nil)]
+        var formats: [(String, ImageFormat?)] = [(L10n.string("保持原格式"), nil)]
         for format in [ImageFormat.webp, .jpeg, .png, .heic, .avif, .tiff] {
             if ImageCapabilities.canEncode(format) {
                 formats.append((format.rawValue.uppercased(), format))

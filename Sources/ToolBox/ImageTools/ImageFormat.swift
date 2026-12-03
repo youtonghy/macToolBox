@@ -95,7 +95,7 @@ enum ImageFormat: String, CaseIterable, Sendable {
     /// 解码支持的最低系统版本说明（运行时能力探测在 ImageCapabilities 中完成）。
     var decodeLimitation: String? {
         switch self {
-        case .avif: return "AVIF 解码需要 macOS 13 或更高版本。"
+        case .avif: return L10n.string("AVIF 解码需要 macOS 13 或更高版本。")
         case .webp: return nil
         default: return nil
         }

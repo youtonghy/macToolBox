@@ -163,7 +163,7 @@ final class AppUpdateCoordinator: ObservableObject {
         } catch {
             state = .failed(message: displayMessage(for: error))
             if userInitiated {
-                AppAlert.show(title: "无法检查更新", message: displayMessage(for: error))
+                AppAlert.show(title: L10n.string("无法检查更新"), message: displayMessage(for: error))
             }
         }
     }
@@ -190,33 +190,33 @@ final class AppUpdateCoordinator: ObservableObject {
         guard let version = release.version else { return }
         guard lastPresentedAvailableVersion != version else { return }
         lastPresentedAvailableVersion = version
-        let betaWarning = release.isPrerelease ? "\n\n这是 Beta 版本，可能不稳定。" : ""
+        let betaWarning = release.isPrerelease ? "\n\n" + L10n.string("这是 Beta 版本，可能不稳定。") : ""
         if isDevelopmentBuild {
             AppAlert.show(
-                title: "发现新版本 \(version)",
-                message: "当前是 \(currentVersion) 开发版，只会提醒，不会自动下载更新。\(betaWarning)"
+                title: String(format: L10n.string("发现新版本 %@"), version),
+                message: String(format: L10n.string("当前是 %@ 开发版，只会提醒，不会自动下载更新。"), currentVersion) + betaWarning
             )
         } else if automaticallyDownloads {
             AppAlert.show(
-                title: "发现新版本 \(version)",
-                message: "ToolBox 正在后台下载更新。下载完成后会提醒你重启。\(betaWarning)"
+                title: String(format: L10n.string("发现新版本 %@"), version),
+                message: L10n.string("ToolBox 正在后台下载更新。下载完成后会提醒你重启。") + betaWarning
             )
         } else {
             AppAlert.show(
-                title: "发现新版本 \(version)",
-                message: "可以立即下载，或稍后在“设置 → 关于”中更新。\(betaWarning)",
-                primaryButton: ("下载更新", { [weak self] in self?.downloadAvailableUpdate() }),
-                secondaryButtonTitle: "稍后"
+                title: String(format: L10n.string("发现新版本 %@"), version),
+                message: L10n.string("可以立即下载，或稍后在“设置 → 关于”中更新。") + betaWarning,
+                primaryButton: (L10n.string("下载更新"), { [weak self] in self?.downloadAvailableUpdate() }),
+                secondaryButtonTitle: L10n.string("稍后")
             )
         }
     }
 
     private func presentReadyAlert(version: String) {
         AppAlert.show(
-            title: "更新已准备好",
-            message: "ToolBox \(version) 已下载并验证。重启应用即可完成更新。",
-            primaryButton: ("重启并更新", { [weak self] in self?.restartAndInstall() }),
-            secondaryButtonTitle: "稍后"
+            title: L10n.string("更新已准备好"),
+            message: String(format: L10n.string("ToolBox %@ 已下载并验证。重启应用即可完成更新。"), version),
+            primaryButton: (L10n.string("重启并更新"), { [weak self] in self?.restartAndInstall() }),
+            secondaryButtonTitle: L10n.string("稍后")
         )
     }
 

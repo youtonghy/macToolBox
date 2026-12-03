@@ -101,9 +101,9 @@ enum ImagePipeline {
 
         var description: String {
             switch self {
-            case let .decodeFailed(detail): return "解码失败：\(detail)"
-            case let .encodeFailed(detail): return "编码失败：\(detail)"
-            case let .writeFailed(detail): return "写入失败：\(detail)"
+            case let .decodeFailed(detail): return String(format: L10n.string("解码失败：%@"), detail)
+            case let .encodeFailed(detail): return String(format: L10n.string("编码失败：%@"), detail)
+            case let .writeFailed(detail): return String(format: L10n.string("写入失败：%@"), detail)
             }
         }
     }
@@ -134,7 +134,7 @@ enum ImagePipeline {
                 for (offset, url) in chunk.enumerated() {
                     group.addTask {
                         if Task.isCancelled {
-                            return (offset, ImageJobResult(source: url, outcome: .failed(detail: "已取消。")))
+                            return (offset, ImageJobResult(source: url, outcome: .failed(detail: L10n.string("已取消。"))))
                         }
                         return (offset, process(url: url, options: options))
                     }
@@ -169,7 +169,7 @@ enum ImagePipeline {
             let outcome = try processOrThrow(url: url, options: options, beforeCommit: beforeCommit, removeSource: removeSource)
             return ImageJobResult(source: url, outcome: outcome)
         } catch is CancellationError {
-            return ImageJobResult(source: url, outcome: .failed(detail: "已取消。"))
+            return ImageJobResult(source: url, outcome: .failed(detail: L10n.string("已取消。")))
         } catch let error as PipelineError {
             return ImageJobResult(source: url, outcome: .failed(detail: error.description))
         } catch {
@@ -183,7 +183,7 @@ enum ImagePipeline {
     ) throws -> ImageOutcome {
         try Task.checkCancellation()
         guard let inputFormat = ImageFormat.detect(url: url) else {
-            return .unsupported(detail: "无法识别的图像格式。")
+            return .unsupported(detail: L10n.string("无法识别的图像格式。"))
         }
         let outputFormat = options.outputFormat ?? inputFormat
         if let reason = ImageCapabilities.unavailableReason(for: outputFormat) {
@@ -191,27 +191,27 @@ enum ImagePipeline {
         }
 
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else {
-            throw PipelineError.decodeFailed("CGImageSource 创建失败。")
+            throw PipelineError.decodeFailed(L10n.string("CGImageSource 创建失败。"))
         }
 
         // ── 输入安全检查 ─────────────────────────────────────
         let frameCount = CGImageSourceGetCount(source)
         guard frameCount > 0 else {
-            throw PipelineError.decodeFailed("文件不包含可解码的图像帧。")
+            throw PipelineError.decodeFailed(L10n.string("文件不包含可解码的图像帧。"))
         }
         guard frameCount == 1 else {
-            return .unsupported(detail: "动图（\(frameCount) 帧）暂不支持压缩/转换，已跳过；换 Hash 不受影响。")
+            return .unsupported(detail: String(format: L10n.string("动图（%d 帧）暂不支持压缩/转换，已跳过；换 Hash 不受影响。"), frameCount))
         }
         guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
               let pixelWidth = properties[kCGImagePropertyPixelWidth] as? Int,
               let pixelHeight = properties[kCGImagePropertyPixelHeight] as? Int
         else {
-            throw PipelineError.decodeFailed("无法读取图像尺寸。")
+            throw PipelineError.decodeFailed(L10n.string("无法读取图像尺寸。"))
         }
         let pixelCount = pixelWidth * pixelHeight
         guard pixelCount <= maxPixelsPerImage else {
             return .unsupported(
-                detail: "图像 \(pixelWidth)×\(pixelHeight)（\(pixelCount / 1_000_000)MP）超过单图 \(maxPixelsPerImage / 1_000_000)MP 上限，已跳过。"
+                detail: String(format: L10n.string("图像 %d×%d（%dMP）超过单图 %dMP 上限，已跳过。"), pixelWidth, pixelHeight, pixelCount / 1_000_000, maxPixelsPerImage / 1_000_000)
             )
         }
 
@@ -251,7 +251,7 @@ enum ImagePipeline {
         let didConvert = outputFormat != inputFormat
         let isPureCompression = options.outputFormat == nil && !needsResize && !options.stripMetadata
         if isPureCompression && encoded.count >= originalSize {
-            return .noBenefit(originalBytes: originalSize, candidateBytes: encoded.count, detail: "压缩结果不小于原文件。")
+            return .noBenefit(originalBytes: originalSize, candidateBytes: encoded.count, detail: L10n.string("压缩结果不小于原文件。"))
         }
         try beforeCommit()
         try Task.checkCancellation()
@@ -269,7 +269,7 @@ enum ImagePipeline {
             } catch {
                 return .sourceRetained(
                     target: target, originalBytes: originalSize, resultBytes: encoded.count,
-                    format: outputFormat, detail: "产物已保存，源文件未删除：\(error.localizedDescription)"
+                    format: outputFormat, detail: String(format: L10n.string("产物已保存，源文件未删除：%@"), error.localizedDescription)
                 )
             }
             return .converted(
@@ -324,10 +324,10 @@ enum ImagePipeline {
             if let decoded = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbnailOptions as CFDictionary) {
                 return decoded
             }
-            throw PipelineError.decodeFailed("方向变换或缩放失败，已保留原件。")
+            throw PipelineError.decodeFailed(L10n.string("方向变换或缩放失败，已保留原件。"))
         }
         guard let decoded = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw PipelineError.decodeFailed("帧 0 解码失败。")
+            throw PipelineError.decodeFailed(L10n.string("帧 0 解码失败。"))
         }
         return decoded
     }
@@ -336,11 +336,11 @@ enum ImagePipeline {
     /// 重编码必然降级（HDR→SDR、10bit→8bit），拒绝处理。
     private static func fidelityRiskReason(image: CGImage, source: CGImageSource) -> String? {
         if image.bitsPerComponent > 8 {
-            return "位深 \(image.bitsPerComponent) bit 的图像暂不支持重编码（避免降级为 8 bit），已跳过。"
+            return String(format: L10n.string("位深 %d bit 的图像暂不支持重编码（避免降级为 8 bit），已跳过。"), image.bitsPerComponent)
         }
         if let colorSpace = image.colorSpace, !isStandardSRGB(colorSpace) {
-            let name = (colorSpace.name as String?) ?? "宽色域"
-            return "色彩空间 \(name) 暂不支持重编码（避免色域降级），已跳过。"
+            let name = (colorSpace.name as String?) ?? L10n.string("宽色域")
+            return String(format: L10n.string("色彩空间 %@ 暂不支持重编码（避免色域降级），已跳过。"), name)
         }
         // 增益图 / HDR 辅助数据（ISO gain map、Apple HDR）。
         // kCGImageAuxiliaryDataTypeISOGainMap 常量需 macOS 15+，
@@ -351,7 +351,7 @@ enum ImagePipeline {
         ]
         for type in auxiliaryTypes {
             if CGImageSourceCopyAuxiliaryDataInfoAtIndex(source, 0, type) != nil {
-                return "图像包含 HDR 增益图/辅助数据，暂不支持重编码（避免退化为 SDR），已跳过。"
+                return L10n.string("图像包含 HDR 增益图/辅助数据，暂不支持重编码（避免退化为 SDR），已跳过。")
             }
         }
         return nil
@@ -392,7 +392,7 @@ enum ImagePipeline {
         }
 
         guard let typeIdentifier = outputFormat.imageIOTypeIdentifier else {
-            throw PipelineError.encodeFailed("格式不支持（\(outputFormat.rawValue)）。")
+            throw PipelineError.encodeFailed(String(format: L10n.string("格式不支持（%@）。"), outputFormat.rawValue))
         }
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(
@@ -401,7 +401,7 @@ enum ImagePipeline {
             1,
             nil
         ) else {
-            throw PipelineError.encodeFailed("CGImageDestination 创建失败（\(outputFormat.rawValue)）。")
+            throw PipelineError.encodeFailed(String(format: L10n.string("CGImageDestination 创建失败（%@）。"), outputFormat.rawValue))
         }
 
         var destinationProperties: [CFString: Any] = [:]
@@ -423,12 +423,12 @@ enum ImagePipeline {
             // A device RGB image has no embedded profile. Pixel values already use
             // the accepted RGB color space; metadata stripping must not emit ICC.
             guard let untagged = image.copy(colorSpace: CGColorSpaceCreateDeviceRGB()) else {
-                throw PipelineError.encodeFailed("无法剥离颜色配置。")
+                throw PipelineError.encodeFailed(L10n.string("无法剥离颜色配置。"))
             }
             CGImageDestinationAddImage(destination, untagged, destinationProperties as CFDictionary)
         }
         guard CGImageDestinationFinalize(destination) else {
-            throw PipelineError.encodeFailed("编码未能完成（\(outputFormat.rawValue)）。")
+            throw PipelineError.encodeFailed(String(format: L10n.string("编码未能完成（%@）。"), outputFormat.rawValue))
         }
         return output as Data
     }

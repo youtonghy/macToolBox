@@ -72,17 +72,17 @@ enum BrightnessScheduleValidationError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .empty:
-            return "日程至少需要一个时段。"
+            return L10n.string("日程至少需要一个时段。")
         case let .invalidBrightness(value):
-            return "亮度 \(value)% 无效，须在 0…100。"
+            return String(format: L10n.string("亮度 %d%% 无效，须在 0…100。"), value)
         case .duplicateSegmentID:
-            return "时段 ID 重复。"
+            return L10n.string("时段 ID 重复。")
         case let .duplicateStartMinute(minute):
-            return "时间 \(Self.formatMinute(minute)) 已存在。"
+            return String(format: L10n.string("时间 %@ 已存在。"), Self.formatMinute(minute))
         case .cannotRemoveLastSegment:
-            return "至少保留一个时段。"
+            return L10n.string("至少保留一个时段。")
         case .noRoomForInsertion:
-            return "已无法添加更多分钟级时段。"
+            return L10n.string("已无法添加更多分钟级时段。")
         }
     }
 

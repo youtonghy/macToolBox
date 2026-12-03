@@ -18,11 +18,11 @@ enum WebPEncodeError: Error, CustomStringConvertible {
     var description: String {
         switch self {
         case .renderFailed:
-            return "无法将图像渲染为 RGBA 缓冲区。"
+            return L10n.string("无法将图像渲染为 RGBA 缓冲区。")
         case let .imageTooLarge(width, height):
-            return "图像尺寸过大（\(width)×\(height)，上限 \(WebPEncoder.maximumDimension) 像素）。"
+            return String(format: L10n.string("图像尺寸过大（%d×%d，上限 %d 像素）。"), width, height, WebPEncoder.maximumDimension)
         case let .encodeFailed(status):
-            return "WebP 编码失败（状态码 \(status)）。"
+            return String(format: L10n.string("WebP 编码失败（状态码 %d）。"), status)
         }
     }
 }

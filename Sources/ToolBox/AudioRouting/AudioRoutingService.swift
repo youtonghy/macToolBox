@@ -228,12 +228,12 @@ final class AudioRoutingService: ObservableObject {
                     }
                 )
             } else {
-                capabilityError = "分应用音频需要 macOS 14.2 或更高版本。"
+                capabilityError = L10n.string("分应用音频需要 macOS 14.2 或更高版本。")
             }
         }
         let result = ruleStore.load()
         rules = result.rules
-        storeError = result.issue == nil ? nil : "音频规则无法读取，已暂时停用。"
+        storeError = result.issue == nil ? nil : L10n.string("音频规则无法读取，已暂时停用。")
         refreshGlobalError()
         deviceRegistry.rememberedUIDs = Set(rules.compactMap(\.outputDeviceUID))
 
@@ -512,7 +512,7 @@ final class AudioRoutingService: ObservableObject {
             try ruleStore.save(rules)
             storeError = nil
         } catch {
-            storeError = "无法保存音频规则：\(error.localizedDescription)"
+            storeError = String(format: L10n.string("无法保存音频规则：%@"), error.localizedDescription)
         }
         refreshGlobalError()
     }
@@ -566,9 +566,9 @@ final class AudioRoutingService: ObservableObject {
                 appliedPlans = []
                 routeStates = failedStates(
                     resolutions: compilation.resolutions,
-                    message: stopReport.errorMessage ?? "旧音频路由无法安全停止"
+                    message: stopReport.errorMessage ?? L10n.string("旧音频路由无法安全停止")
                 )
-                routeError = "音频路由停止失败：\(stopReport.errorMessage ?? "未知错误")"
+                routeError = String(format: L10n.string("音频路由停止失败：%@"), stopReport.errorMessage ?? L10n.string("未知错误"))
                 refreshGlobalError()
                 rebuildRows(processes: latestProcesses, devices: devices)
                 return
@@ -587,7 +587,7 @@ final class AudioRoutingService: ObservableObject {
         } else {
             report = AudioRouteApplyReport(
                 generation: generation,
-                status: .failed("分应用音频需要 macOS 14.2 或更高版本。"),
+                status: .failed(L10n.string("分应用音频需要 macOS 14.2 或更高版本。")),
                 plans: []
             )
         }
@@ -621,7 +621,7 @@ final class AudioRoutingService: ObservableObject {
                 devices: devices
             )
             recordReconcileFailure(compilation: compilation, message: message)
-            routeError = "音频路由启动失败：\(message)"
+            routeError = String(format: L10n.string("音频路由启动失败：%@"), message)
         case let .cleanupBlocked(message):
             applyFailedReconcileState(
                 effectivePlans: report.plans,
@@ -631,7 +631,7 @@ final class AudioRoutingService: ObservableObject {
                 processes: latestProcesses,
                 devices: devices
             )
-            routeError = "音频路由停止失败；已阻止重复创建 Tap：\(message)"
+            routeError = String(format: L10n.string("音频路由停止失败；已阻止重复创建 Tap：%@"), message)
         }
         refreshGlobalError()
         rebuildRows(processes: latestProcesses, devices: devices)
@@ -683,7 +683,7 @@ final class AudioRoutingService: ObservableObject {
             }
             let defaultState: AudioRouteState
             if selectedDeviceUnavailable {
-                defaultState = .degraded("指定的输出设备不可用")
+                defaultState = .degraded(L10n.string("指定的输出设备不可用"))
             } else if matchingProcesses.isEmpty {
                 defaultState = .waitingForProcess
             } else if isHALActive {
@@ -912,7 +912,7 @@ final class AudioRoutingService: ObservableObject {
         now: Date
     ) {
         for (routeID, bundleIDs) in bundleIDsByRouteID {
-            let message = messagesByRouteID[routeID] ?? "音频路由异常"
+            let message = messagesByRouteID[routeID] ?? L10n.string("音频路由异常")
             // A failure that follows a recent one counts against the budget even
             // when a successful rebuild cleared `terminalRouteFailures` in between.
             let previousRetryCount: Int?
@@ -1097,15 +1097,15 @@ final class AudioRoutingService: ObservableObject {
     private func message(for reason: AudioRouteRejectionReason) -> String {
         switch reason {
         case .missingDefaultOutputDevice:
-            "系统默认输出设备不可用"
+            L10n.string("系统默认输出设备不可用")
         case let .outputDeviceUnavailable(uid):
-            "指定的输出设备不可用（\(uid)）"
+            String(format: L10n.string("指定的输出设备不可用（%@）"), uid)
         case let .unsupportedOutputDevice(_, reason):
             reason
         case let .sourceCapacityExceeded(limit, requested):
-            "同一输出设备的音频来源过多（\(requested)/\(limit)）"
+            String(format: L10n.string("同一输出设备的音频来源过多（%d/%d）"), requested, limit)
         case .excludedProcess:
-            "该音频进程不允许被捕获"
+            L10n.string("该音频进程不允许被捕获")
         }
     }
 
@@ -1124,7 +1124,7 @@ final class AudioRoutingService: ObservableObject {
         }
         guard report.succeeded else {
             appliedPlans = []
-            routeError = "Core Audio 重启后旧路由无法安全释放：\(report.errorMessage ?? "未知错误")"
+            routeError = String(format: L10n.string("Core Audio 重启后旧路由无法安全释放：%@"), report.errorMessage ?? L10n.string("未知错误"))
             refreshGlobalError()
             finishAudioServerRestart(session: session)
             return
@@ -1257,9 +1257,9 @@ final class AudioRoutingService: ObservableObject {
             uniqueKeysWithValues: healthByRouteID.compactMap { routeID, health in
                 switch health {
                 case .stalled:
-                    (routeID, "音频回调已停止，路由已释放")
+                    (routeID, L10n.string("音频回调已停止，路由已释放"))
                 case .fatal:
-                    (routeID, "音频路由异常，正在重建")
+                    (routeID, L10n.string("音频路由异常，正在重建"))
                 default:
                     nil
                 }
@@ -1320,7 +1320,7 @@ final class AudioRoutingService: ObservableObject {
                 cancelDiagnosticsWatchdog()
                 routeStates = failedStates(resolutions: compilation.resolutions, message: message)
                 routeStates.merge(stateOverrides) { _, override in override }
-                routeError = "音频路由停止失败：\(message)"
+                routeError = String(format: L10n.string("音频路由停止失败：%@"), message)
                 refreshGlobalError()
                 rebuildRows(processes: processes, devices: devices)
                 return
@@ -1340,14 +1340,14 @@ final class AudioRoutingService: ObservableObject {
                 routeStates[resolution.bundleID] = .starting
             case .awaitingAudio:
                 routeStates[resolution.bundleID] = .awaitingAudio(
-                    "权限、受保护内容或当前无可捕获音频"
+                    L10n.string("权限、受保护内容或当前无可捕获音频")
                 )
             case .active:
                 routeStates[resolution.bundleID] = .active
             case .stalled:
-                routeStates[resolution.bundleID] = .failed("音频回调已停止")
+                routeStates[resolution.bundleID] = .failed(L10n.string("音频回调已停止"))
             case .fatal:
-                routeStates[resolution.bundleID] = .failed("音频路由异常，正在重建")
+                routeStates[resolution.bundleID] = .failed(L10n.string("音频路由异常，正在重建"))
             }
         }
         routeStates.merge(watchdogStateOverrides) { _, override in override }

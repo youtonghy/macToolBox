@@ -17,18 +17,18 @@ enum AudioOutputCompatibilityIssue: Int, Codable, Equatable, Sendable {
 
     var message: String {
         switch self {
-        case .missingOutputStream: "设备没有可用输出流"
-        case .multipleOutputStreams: "暂不支持多输出流设备"
-        case .invalidSampleRate: "设备采样率无效"
-        case .requiresLinearPCM: "暂只支持 Linear PCM 输出"
-        case .requiresFloat32: "暂只支持 Float32 输出"
-        case .requiresInterleavedStereo: "暂只支持交错双声道输出"
-        case .requiresNativeEndian: "暂不支持大端序音频输出"
-        case .requiresPackedFrames: "暂只支持 packed 单帧 PCM 输出"
-        case .formatQueryFailed: "无法读取设备输出格式"
-        case .sampleRateMismatch: "设备采样率与当前系统输出不一致，暂不支持跨采样率转换"
-        case .unknownNativeResult: "设备兼容性检查返回了未知错误"
-        case .bluetoothProfileChanging: "蓝牙耳机正在切换通话音频模式，已暂停路由"
+        case .missingOutputStream: L10n.string("设备没有可用输出流")
+        case .multipleOutputStreams: L10n.string("暂不支持多输出流设备")
+        case .invalidSampleRate: L10n.string("设备采样率无效")
+        case .requiresLinearPCM: L10n.string("暂只支持 Linear PCM 输出")
+        case .requiresFloat32: L10n.string("暂只支持 Float32 输出")
+        case .requiresInterleavedStereo: L10n.string("暂只支持交错双声道输出")
+        case .requiresNativeEndian: L10n.string("暂不支持大端序音频输出")
+        case .requiresPackedFrames: L10n.string("暂只支持 packed 单帧 PCM 输出")
+        case .formatQueryFailed: L10n.string("无法读取设备输出格式")
+        case .sampleRateMismatch: L10n.string("设备采样率与当前系统输出不一致，暂不支持跨采样率转换")
+        case .unknownNativeResult: L10n.string("设备兼容性检查返回了未知错误")
+        case .bluetoothProfileChanging: L10n.string("蓝牙耳机正在切换通话音频模式，已暂停路由")
         }
     }
 }

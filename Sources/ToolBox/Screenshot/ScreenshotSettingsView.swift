@@ -16,26 +16,26 @@ struct ScreenshotSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: SettingsChrome.sectionSpacing) {
-                SettingsSection(title: "权限") {
+                SettingsSection(title: L10n.string("权限")) {
                     VStack(spacing: 10) {
                         permissionRow(
-                            title: "屏幕录制",
+                            title: L10n.string("屏幕录制"),
                             granted: permissions.snapshot.screenCaptureTrusted,
                             request: { permissions.requestScreenCapture() }
                         )
                         permissionRow(
-                            title: "辅助功能",
+                            title: L10n.string("辅助功能"),
                             granted: permissions.snapshot.accessibilityTrusted,
                             request: { permissions.requestAccessibility() }
                         )
                     }
                 }
-                SettingsSection(title: "选择") {
+                SettingsSection(title: L10n.string("选择")) {
                     Toggle("显示智能元素候选", isOn: $smartCandidates)
                         .toggleStyle(.switch)
                         .padding(12)
                 }
-                SettingsSection(title: "滚动截图") {
+                SettingsSection(title: L10n.string("滚动截图")) {
                     VStack(spacing: 12) {
                         Toggle("自动滚动", isOn: $automaticScroll)
                             .toggleStyle(.switch)
@@ -48,7 +48,7 @@ struct ScreenshotSettingsView: View {
                         }
                         if automaticScroll && !permissions.snapshot.canPostEvents {
                             permissionRow(
-                                title: "事件投递",
+                                title: L10n.string("事件投递"),
                                 granted: false,
                                 request: { permissions.requestEventPosting() }
                             )
@@ -56,7 +56,7 @@ struct ScreenshotSettingsView: View {
                     }
                     .padding(12)
                 }
-                SettingsSection(title: "本地文字识别") {
+                SettingsSection(title: L10n.string("本地文字识别")) {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             Text("解析管线")
@@ -114,7 +114,7 @@ struct ScreenshotSettingsView: View {
             Button("下载") { downloadOCRModel() }
                 .keyboardShortcut(.defaultAction)
         } message: {
-            Text("将准备 \(selectionLabel(ocrSettings.selection))（\(byteCountText)）。模型仅保存在本机。")
+            Text(String(format: L10n.string("将准备 %@（%@）。模型仅保存在本机。"), selectionLabel(ocrSettings.selection), byteCountText))
         }
     }
 
@@ -128,7 +128,7 @@ struct ScreenshotSettingsView: View {
                 .foregroundStyle(granted ? Color.green : Color.orange)
             Text(title)
             Spacer()
-            Text(granted ? "已授权" : "未授权").foregroundStyle(.secondary)
+            Text(L10n.string(granted ? "已授权" : "未授权")).foregroundStyle(.secondary)
             if !granted { Button("授权", action: request) }
         }
         .padding(12)
@@ -151,7 +151,7 @@ struct ScreenshotSettingsView: View {
             ocrError = nil
             refreshOCRState()
         } catch {
-            ocrError = "无法保存 OCR 设置"
+            ocrError = L10n.string("无法保存 OCR 设置")
         }
     }
 
@@ -164,7 +164,7 @@ struct ScreenshotSettingsView: View {
                 ocrModelState = descriptor.state
                 ocrDownloadSize = descriptor.downloadByteCount
             } catch {
-                ocrError = "无法读取 OCR 模型状态"
+                ocrError = L10n.string("无法读取 OCR 模型状态")
             }
         }
     }
@@ -179,7 +179,7 @@ struct ScreenshotSettingsView: View {
                     ocrSettings.selection = fallback
                 }
             } catch {
-                ocrError = "无法读取可用 OCR 模型"
+                ocrError = L10n.string("无法读取可用 OCR 模型")
             }
         }
     }
@@ -220,27 +220,27 @@ struct ScreenshotSettingsView: View {
     private func modelErrorMessage(_ error: Error) -> String {
         switch error {
         case OCRFeatureServiceError.modelUnavailable:
-            "所选 OCR 模型未包含在当前签名清单中"
+            L10n.string("所选 OCR 模型未包含在当前签名清单中")
         case OCRFeatureServiceError.workerUnavailable:
-            "本地 OCR Worker 尚未打包"
+            L10n.string("本地 OCR Worker 尚未打包")
         case OCRModelStoreError.lengthMismatch, OCRModelStoreError.hashMismatch:
-            "OCR 模型校验失败"
+            L10n.string("OCR 模型校验失败")
         case OCRModelDownloadError.invalidHTTPResponse:
-            "OCR 模型下载失败"
+            L10n.string("OCR 模型下载失败")
         default:
-            "OCR 模型下载或校验失败：\(error.localizedDescription)"
+            String(format: L10n.string("OCR 模型下载或校验失败：%@"), error.localizedDescription)
         }
     }
 
     private var modelStateLabel: String {
         switch ocrModelState {
-        case .notInstalled: "模型未下载"
-        case .downloading: "正在下载"
-        case .validating: "正在校验"
-        case .ready: "模型已就绪"
-        case .corrupt: "模型校验失败"
-        case .updateAvailable: "有可用更新"
-        case .failed: "模型不可用"
+        case .notInstalled: L10n.string("模型未下载")
+        case .downloading: L10n.string("正在下载")
+        case .validating: L10n.string("正在校验")
+        case .ready: L10n.string("模型已就绪")
+        case .corrupt: L10n.string("模型校验失败")
+        case .updateAvailable: L10n.string("有可用更新")
+        case .failed: L10n.string("模型不可用")
         }
     }
 

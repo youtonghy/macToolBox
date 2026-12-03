@@ -9,11 +9,11 @@ enum BrightnessScheduleConfigurationIssue: Equatable, Sendable {
     var message: String {
         switch self {
         case .corruptData:
-            return "已保存的日程数据无法读取，已保持关闭。"
+            return L10n.string("已保存的日程数据无法读取，已保持关闭。")
         case let .unknownSchema(version):
-            return "不支持的日程版本 \(version)，已保持关闭。"
+            return String(format: L10n.string("不支持的日程版本 %d，已保持关闭。"), version)
         case .invalidSchedule:
-            return "已保存的日程无效，已保持关闭。"
+            return L10n.string("已保存的日程无效，已保持关闭。")
         }
     }
 }

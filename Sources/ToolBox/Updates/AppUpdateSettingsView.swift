@@ -18,7 +18,7 @@ struct AppUpdateSettingsView: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("ToolBox")
                                     .font(.system(size: 16, weight: .semibold))
-                                Text("版本 \(updater.currentVersion)")
+                                Text(String(format: L10n.string("版本 %@"), updater.currentVersion))
                                     .font(.system(size: 12, weight: .medium))
                                     .foregroundStyle(.secondary)
                             }
@@ -27,7 +27,7 @@ struct AppUpdateSettingsView: View {
                     }
                 }
 
-                SettingsSection(title: "自动更新") {
+                SettingsSection(title: L10n.string("自动更新")) {
                     VStack(spacing: 8) {
                         SettingsInnerCard {
                             HStack(spacing: 12) {
@@ -114,7 +114,7 @@ struct AppUpdateSettingsView: View {
                     }
                 }
 
-                SettingsSection(title: "更新状态") {
+                SettingsSection(title: L10n.string("更新状态")) {
                     SettingsInnerCard {
                         HStack(spacing: 12) {
                             statusIcon
@@ -154,25 +154,25 @@ struct AppUpdateSettingsView: View {
 
     private var statusTitle: String {
         switch updater.state {
-        case .idle: return "尚未检查"
-        case .checking: return "正在检查更新"
-        case .upToDate: return "已是最新版本"
-        case .available(let version): return "发现版本 \(version)"
-        case .downloading(let version): return "正在下载 \(version)"
-        case .ready(let version): return "版本 \(version) 已准备好"
-        case .failed: return "更新失败"
+        case .idle: return L10n.string("尚未检查")
+        case .checking: return L10n.string("正在检查更新")
+        case .upToDate: return L10n.string("已是最新版本")
+        case .available(let version): return String(format: L10n.string("发现版本 %@"), version)
+        case .downloading(let version): return String(format: L10n.string("正在下载 %@"), version)
+        case .ready(let version): return String(format: L10n.string("版本 %@ 已准备好"), version)
+        case .failed: return L10n.string("更新失败")
         }
     }
 
     private var statusDetail: String {
         switch updater.state {
-        case .idle: return "连接 GitHub Release 检查最新版本。"
-        case .checking: return "正在读取 GitHub Release。"
-        case .upToDate: return "当前通道没有更新的版本。"
+        case .idle: return L10n.string("连接 GitHub Release 检查最新版本。")
+        case .checking: return L10n.string("正在读取 GitHub Release。")
+        case .upToDate: return L10n.string("当前通道没有更新的版本。")
         case .available:
-            return updater.isDevelopmentBuild ? "开发版只提醒，不会下载。" : "可以下载并在重启后安装。"
-        case .downloading: return "下载完成后会验证应用版本和代码签名。"
-        case .ready: return "重启 ToolBox 完成安装。"
+            return L10n.string(updater.isDevelopmentBuild ? "开发版只提醒，不会下载。" : "可以下载并在重启后安装。")
+        case .downloading: return L10n.string("下载完成后会验证应用版本和代码签名。")
+        case .ready: return L10n.string("重启 ToolBox 完成安装。")
         case .failed(let message): return message
         }
     }

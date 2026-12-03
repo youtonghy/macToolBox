@@ -6,18 +6,18 @@ struct AudioRoutingSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: true) {
             LazyVStack(alignment: .leading, spacing: SettingsChrome.sectionSpacing) {
-                SettingsSection(title: "显示") {
+                SettingsSection(title: L10n.string("显示")) {
                     Toggle("Lite 模式", isOn: $service.isLiteMode)
                         .toggleStyle(.switch)
                         .help("弹窗仅显示应用图标和百分比，悬停滚轮调节；点击后可用上下键调节")
                 }
                 if let error = service.globalError {
-                    SettingsValueRow(title: "状态", value: error, accent: .red)
+                    SettingsValueRow(title: L10n.string("状态"), value: error, accent: .red)
                 }
                 if service.playingRows.isEmpty {
                     SettingsEmptyState(
                         symbolName: "speaker.slash",
-                        title: "暂无音频应用"
+                        title: L10n.string("暂无音频应用")
                     )
                 }
                 ForEach(service.playingRows) { row in
@@ -63,7 +63,7 @@ struct AudioRoutingSettingsView: View {
                                 }
                                 .buttonStyle(.borderless)
                                 .disabled(row.volumePercent == 100)
-                                .help("恢复 100%")
+                                .help(L10n.string("恢复 100%"))
                             }
 
                             Picker(
@@ -90,45 +90,45 @@ struct AudioRoutingSettingsView: View {
     }
 
     private func deviceLabel(_ device: AudioOutputDevice) -> String {
-        guard device.isAvailable else { return "\(device.name)（不可用）" }
+        guard device.isAvailable else { return String(format: L10n.string("%@（不可用）"), device.name) }
         guard let issue = device.compatibilityIssue else { return device.name }
-        return "\(device.name)（\(issue.message)）"
+        return String(format: L10n.string("%@（%@）"), device.name, issue.message)
     }
 
     private func subtitle(for row: AudioRoutingRow) -> String {
         if row.isCurrentlyPlaying {
             switch row.state {
-            case .active: return "正在播放 · 设置已应用"
-            case .starting: return "正在播放 · 正在应用设置"
-            case .awaitingAudio: return "正在播放 · 等待音频"
-            case .degraded, .failed: return "正在播放 · 路由未生效"
-            default: return "正在播放"
+            case .active: return L10n.string("正在播放 · 设置已应用")
+            case .starting: return L10n.string("正在播放 · 正在应用设置")
+            case .awaitingAudio: return L10n.string("正在播放 · 等待音频")
+            case .degraded, .failed: return L10n.string("正在播放 · 路由未生效")
+            default: return L10n.string("正在播放")
             }
         }
 
         switch row.state {
         case .inactive:
-            return "已保存设置 · 未播放"
+            return L10n.string("已保存设置 · 未播放")
         case .waitingForProcess:
-            return "已保存设置 · 等待应用"
+            return L10n.string("已保存设置 · 等待应用")
         case .starting:
-            return "正在应用设置"
+            return L10n.string("正在应用设置")
         case .awaitingAudio:
-            return "设置已应用，等待音频"
+            return L10n.string("设置已应用，等待音频")
         case .active:
-            return "设置已应用"
+            return L10n.string("设置已应用")
         case .degraded, .failed:
-            return "路由未生效"
+            return L10n.string("路由未生效")
         }
     }
 
     private func statusText(for state: AudioRouteState) -> String {
         switch state {
-        case .inactive: "原生输出"
-        case .waitingForProcess: "等待应用"
-        case .starting: "正在启动"
+        case .inactive: L10n.string("原生输出")
+        case .waitingForProcess: L10n.string("等待应用")
+        case .starting: L10n.string("正在启动")
         case let .awaitingAudio(message): message
-        case .active: "已启用"
+        case .active: L10n.string("已启用")
         case let .degraded(message), let .failed(message): message
         }
     }

@@ -31,11 +31,11 @@ enum WiFiSignalQuality: Equatable {
 
     var displayText: String {
         switch self {
-        case .veryPoor: return "很弱"
-        case .poor: return "较弱"
-        case .fair: return "一般"
-        case .good: return "良好"
-        case .excellent: return "极佳"
+        case .veryPoor: return L10n.string("很弱")
+        case .poor: return L10n.string("较弱")
+        case .fair: return L10n.string("一般")
+        case .good: return L10n.string("良好")
+        case .excellent: return L10n.string("极佳")
         }
     }
 
@@ -61,7 +61,7 @@ enum WiFiBand: Equatable {
         case .ghz2_4: return "2.4 GHz"
         case .ghz5: return "5 GHz"
         case .ghz6: return "6 GHz"
-        case .unknown: return "系统未提供"
+        case .unknown: return L10n.string("系统未提供")
         }
     }
 }
@@ -79,7 +79,7 @@ enum WiFiChannelWidth: Equatable {
         case .mhz40: return "40 MHz"
         case .mhz80: return "80 MHz"
         case .mhz160: return "160 MHz"
-        case .unknown: return "系统未提供"
+        case .unknown: return L10n.string("系统未提供")
         }
     }
 }
@@ -109,7 +109,7 @@ struct WiFiSnapshot: Equatable {
     }
 
     var identityText: String {
-        ssid ?? "当前 Wi-Fi"
+        ssid ?? L10n.string("当前 Wi-Fi")
     }
 
     static func noInterface(at timestamp: Date = Date()) -> WiFiSnapshot {

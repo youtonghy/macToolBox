@@ -8,14 +8,14 @@ final class ScrollCaptureControlController {
     var onCancel: () -> Void = {}
 
     private var panel: NSPanel?
-    private let statusLabel = NSTextField(labelWithString: "准备滚动截图")
-    private let retryButton = NSButton(title: "重试", target: nil, action: nil)
-    private let manualButton = NSButton(title: "手动", target: nil, action: nil)
+    private let statusLabel = NSTextField(labelWithString: L10n.string("准备滚动截图"))
+    private let retryButton = NSButton(title: L10n.string("重试"), target: nil, action: nil)
+    private let manualButton = NSButton(title: L10n.string("手动"), target: nil, action: nil)
 
     func show(avoiding roi: CGRect? = nil) {
         close()
-        let finishButton = NSButton(title: "完成", target: self, action: #selector(finish))
-        let cancelButton = NSButton(title: "取消", target: self, action: #selector(cancel))
+        let finishButton = NSButton(title: L10n.string("完成"), target: self, action: #selector(finish))
+        let cancelButton = NSButton(title: L10n.string("取消"), target: self, action: #selector(cancel))
         retryButton.target = self
         retryButton.action = #selector(retry)
         manualButton.target = self
@@ -100,19 +100,19 @@ final class ScrollCaptureControlController {
         retryButton.isHidden = true
         manualButton.isEnabled = mode == .automatic
         switch state {
-        case .acquiringTarget: statusLabel.stringValue = "正在确认目标"
-        case .capturingInitialFrame: statusLabel.stringValue = "正在捕获首帧"
-        case .scrolling: statusLabel.stringValue = mode == .automatic ? "正在自动滚动" : "等待手动滚动"
-        case .waitingForStability: statusLabel.stringValue = "正在等待画面稳定"
-        case .matchingOverlap, .appending: statusLabel.stringValue = "已捕获 \(height) px"
+        case .acquiringTarget: statusLabel.stringValue = L10n.string("正在确认目标")
+        case .capturingInitialFrame: statusLabel.stringValue = L10n.string("正在捕获首帧")
+        case .scrolling: statusLabel.stringValue = L10n.string(mode == .automatic ? "正在自动滚动" : "等待手动滚动")
+        case .waitingForStability: statusLabel.stringValue = L10n.string("正在等待画面稳定")
+        case .matchingOverlap, .appending: statusLabel.stringValue = String(format: L10n.string("已捕获 %d px"), height)
         case .paused(.lowConfidence):
-            statusLabel.stringValue = "画面匹配不确定"
+            statusLabel.stringValue = L10n.string("画面匹配不确定")
             retryButton.isHidden = false
         case .paused(.reverseMovement):
-            statusLabel.stringValue = "检测到反向滚动"
+            statusLabel.stringValue = L10n.string("检测到反向滚动")
             retryButton.isHidden = false
         case .paused(.unstableFrame):
-            statusLabel.stringValue = "画面持续变化，等待稳定"
+            statusLabel.stringValue = L10n.string("画面持续变化，等待稳定")
             retryButton.isHidden = false
         default: break
         }

@@ -21,20 +21,20 @@ struct WiFiSignalPopoverView: View {
             case .noInterface:
                 unavailableContent(
                     symbol: "wifi.slash",
-                    title: "未检测到 Wi-Fi 接口",
-                    detail: "当前 Mac 没有可用的无线接口"
+                    title: L10n.string("未检测到 Wi-Fi 接口"),
+                    detail: L10n.string("当前 Mac 没有可用的无线接口")
                 )
             case .poweredOff:
                 unavailableContent(
                     symbol: "wifi.slash",
-                    title: "Wi-Fi 已关闭",
-                    detail: "打开 Wi-Fi 后将自动恢复监控"
+                    title: L10n.string("Wi-Fi 已关闭"),
+                    detail: L10n.string("打开 Wi-Fi 后将自动恢复监控")
                 )
             case .disconnected:
                 unavailableContent(
                     symbol: "wifi.exclamationmark",
-                    title: "当前未连接",
-                    detail: "连接网络后将显示实时链路信息"
+                    title: L10n.string("当前未连接"),
+                    detail: L10n.string("连接网络后将显示实时链路信息")
                 )
             }
         }
@@ -49,7 +49,7 @@ struct WiFiSignalPopoverView: View {
                     .foregroundStyle(qualityColor)
                     .frame(width: 28, height: 28)
 
-                Text(model.snapshot.quality?.displayText ?? "指标不可用")
+                Text(model.snapshot.quality?.displayText ?? L10n.string("指标不可用"))
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(qualityColor)
             }
@@ -57,21 +57,21 @@ struct WiFiSignalPopoverView: View {
 
             VStack(spacing: 7) {
                 metricRow(
-                    leftTitle: "信号",
+                    leftTitle: L10n.string("信号"),
                     leftValue: dbmText(model.snapshot.rssi),
                     rightTitle: "SNR",
                     rightValue: dbText(model.snapshot.snr)
                 )
                 metricRow(
-                    leftTitle: "链路",
+                    leftTitle: L10n.string("链路"),
                     leftValue: rateText(model.snapshot.transmitRate),
-                    rightTitle: "信道",
+                    rightTitle: L10n.string("信道"),
                     rightValue: channelText
                 )
                 metricRow(
-                    leftTitle: "噪声",
+                    leftTitle: L10n.string("噪声"),
                     leftValue: dbmText(model.snapshot.noise),
-                    rightTitle: "宽度",
+                    rightTitle: L10n.string("宽度"),
                     rightValue: model.snapshot.channelWidth.displayText
                 )
             }
@@ -154,7 +154,7 @@ struct WiFiSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: SettingsChrome.sectionSpacing) {
-                SettingsSection(title: "实时信号", subtitle: "最近 5 分钟 · 每 2 秒采样") {
+                SettingsSection(title: L10n.string("实时信号"), subtitle: L10n.string("最近 5 分钟 · 每 2 秒采样")) {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("图表指标", selection: $chartMetric) {
                             ForEach(WiFiChartMetric.allCases) { metric in
@@ -177,7 +177,7 @@ struct WiFiSettingsView: View {
                 if model.snapshot.state == .connected {
                     connectedSections
                 } else {
-                    SettingsSection(title: "监控状态") {
+                    SettingsSection(title: L10n.string("监控状态")) {
                         SettingsEmptyState(
                             symbolName: unavailableSymbol,
                             title: unavailableTitle,
@@ -186,10 +186,10 @@ struct WiFiSettingsView: View {
                     }
                 }
 
-                SettingsSection(title: "采样状态") {
+                SettingsSection(title: L10n.string("采样状态")) {
                     detailGrid([
-                        ("状态", statusText),
-                        ("最近更新", model.snapshot.timestamp.formatted(date: .omitted, time: .standard))
+                        (L10n.string("状态"), statusText),
+                        (L10n.string("最近更新"), model.snapshot.timestamp.formatted(date: .omitted, time: .standard))
                     ])
                 }
             }
@@ -200,30 +200,30 @@ struct WiFiSettingsView: View {
 
     @ViewBuilder
     private var connectedSections: some View {
-        SettingsSection(title: "连接质量", subtitle: model.snapshot.quality?.displayText ?? "指标暂不可用") {
+        SettingsSection(title: L10n.string("连接质量"), subtitle: model.snapshot.quality?.displayText ?? L10n.string("指标暂不可用")) {
             detailGrid([
                 ("RSSI", dbmText(model.snapshot.rssi)),
-                ("噪声", dbmText(model.snapshot.noise)),
+                (L10n.string("噪声"), dbmText(model.snapshot.noise)),
                 ("SNR", dbText(model.snapshot.snr)),
-                ("链路速率", rateText(model.snapshot.transmitRate))
+                (L10n.string("链路速率"), rateText(model.snapshot.transmitRate))
             ])
         }
 
-        SettingsSection(title: "无线链路") {
+        SettingsSection(title: L10n.string("无线链路")) {
             detailGrid([
-                ("接口", model.snapshot.interfaceName ?? "系统未提供"),
-                ("PHY", model.snapshot.phyMode ?? "系统未提供"),
-                ("信道", model.snapshot.channelNumber.map(String.init) ?? "系统未提供"),
-                ("频段", model.snapshot.band.displayText),
-                ("信道宽度", model.snapshot.channelWidth.displayText),
-                ("安全模式", model.snapshot.security ?? "系统未提供")
+                (L10n.string("接口"), model.snapshot.interfaceName ?? L10n.string("系统未提供")),
+                ("PHY", model.snapshot.phyMode ?? L10n.string("系统未提供")),
+                (L10n.string("信道"), model.snapshot.channelNumber.map(String.init) ?? L10n.string("系统未提供")),
+                (L10n.string("频段"), model.snapshot.band.displayText),
+                (L10n.string("信道宽度"), model.snapshot.channelWidth.displayText),
+                (L10n.string("安全模式"), model.snapshot.security ?? L10n.string("系统未提供"))
             ])
         }
 
-        SettingsSection(title: "网络身份", subtitle: "不申请定位权限") {
+        SettingsSection(title: L10n.string("网络身份"), subtitle: L10n.string("不申请定位权限")) {
             detailGrid([
-                ("SSID", model.snapshot.ssid ?? "系统未提供"),
-                ("BSSID", model.snapshot.bssid ?? "系统未提供")
+                ("SSID", model.snapshot.ssid ?? L10n.string("系统未提供")),
+                ("BSSID", model.snapshot.bssid ?? L10n.string("系统未提供"))
             ])
         }
     }
@@ -248,10 +248,10 @@ struct WiFiSettingsView: View {
 
     private var statusText: String {
         switch model.snapshot.state {
-        case .noInterface: return "无 Wi-Fi 接口"
-        case .poweredOff: return "Wi-Fi 已关闭"
-        case .disconnected: return "未连接"
-        case .connected: return "正在监控"
+        case .noInterface: return L10n.string("无 Wi-Fi 接口")
+        case .poweredOff: return L10n.string("Wi-Fi 已关闭")
+        case .disconnected: return L10n.string("未连接")
+        case .connected: return L10n.string("正在监控")
         }
     }
 
@@ -263,9 +263,9 @@ struct WiFiSettingsView: View {
 
     private var unavailableDescription: String {
         switch model.snapshot.state {
-        case .noInterface: return "当前 Mac 没有可供 CoreWLAN 读取的无线接口。"
-        case .poweredOff: return "打开 Wi-Fi 后，ToolBox 会自动恢复采样。"
-        case .disconnected: return "连接到网络后，将显示实时信号和无线链路参数。"
+        case .noInterface: return L10n.string("当前 Mac 没有可供 CoreWLAN 读取的无线接口。")
+        case .poweredOff: return L10n.string("打开 Wi-Fi 后，ToolBox 会自动恢复采样。")
+        case .disconnected: return L10n.string("连接到网络后，将显示实时信号和无线链路参数。")
         case .connected: return ""
         }
     }
@@ -322,7 +322,7 @@ private struct WiFiHistoryChart: View {
                     )
                 }
             }
-            .accessibilityLabel(metric == .rssi ? "RSSI 与噪声历史图" : "SNR 历史图")
+            .accessibilityLabel(L10n.string(metric == .rssi ? "RSSI 与噪声历史图" : "SNR 历史图"))
             .accessibilityValue(accessibilityValue)
         }
         .frame(width: size.width, height: size.height)
@@ -384,12 +384,12 @@ private struct WiFiHistoryChart: View {
     }
 
     private var accessibilityValue: String {
-        guard let latest = points.last else { return "暂无样本" }
+        guard let latest = points.last else { return L10n.string("暂无样本") }
         switch metric {
         case .rssi:
-            return "当前 RSSI \(latest.rssi) dBm，噪声 \(latest.noise) dBm"
+            return String(format: L10n.string("当前 RSSI %d dBm，噪声 %d dBm"), latest.rssi, latest.noise)
         case .snr:
-            return "当前 SNR \(latest.snr) dB"
+            return String(format: L10n.string("当前 SNR %d dB"), latest.snr)
         }
     }
 }

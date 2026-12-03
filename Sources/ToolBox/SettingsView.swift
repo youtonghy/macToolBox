@@ -288,52 +288,52 @@ struct SettingsView: View {
 private struct SettingsHomeView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
-            SettingsSection(title: "功能") {
+            SettingsSection(title: L10n.string("功能")) {
                 VStack(spacing: 8) {
                     SettingsFeatureRow(
                         symbolName: "cpu",
                         accent: Color(nsColor: .systemOrange),
-                        title: "芯片功耗"
+                        title: L10n.string("芯片功耗")
                     )
                     SettingsFeatureRow(
                         symbolName: "cable.connector",
                         accent: Color(nsColor: .systemPurple),
-                        title: "线缆状态"
+                        title: L10n.string("线缆状态")
                     )
                     SettingsFeatureRow(
                         symbolName: "wifi",
                         accent: Color(nsColor: .systemGreen),
-                        title: "Wi-Fi 信号"
+                        title: L10n.string("Wi-Fi 信号")
                     )
                     SettingsFeatureRow(
                         symbolName: "location",
                         accent: Color(nsColor: .systemBlue),
-                        title: "网络位置"
+                        title: L10n.string("网络位置")
                     )
                     SettingsFeatureRow(
                         symbolName: "display.2",
                         accent: Color(nsColor: .systemTeal),
-                        title: "显示器控制"
+                        title: L10n.string("显示器控制")
                     )
                     SettingsFeatureRow(
                         symbolName: "scope",
                         accent: Color(nsColor: .systemTeal),
-                        title: "聚焦模式"
+                        title: L10n.string("聚焦模式")
                     )
                     SettingsFeatureRow(
                         symbolName: "speaker.wave.2",
                         accent: Color(nsColor: .systemGreen),
-                        title: "分应用音频"
+                        title: L10n.string("分应用音频")
                     )
                     SettingsFeatureRow(
                         symbolName: "rectangle.inset.filled",
                         accent: Color(nsColor: .systemIndigo),
-                        title: "擦屏幕"
+                        title: L10n.string("擦屏幕")
                     )
                     SettingsFeatureRow(
                         symbolName: "cup.and.saucer.fill",
                         accent: Color(nsColor: .systemOrange),
-                        title: "后台干"
+                        title: L10n.string("后台干")
                     )
                 }
             }
@@ -350,19 +350,21 @@ private struct SettingsCablesView: View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: SettingsChrome.sectionSpacing) {
                 SettingsSection(
-                    title: "连接概览",
-                    subtitle: hardware.cableItems.isEmpty ? "当前无活动链路" : "共 \(hardware.cableItems.count) 条连接"
+                    title: L10n.string("连接概览"),
+                    subtitle: hardware.cableItems.isEmpty
+                        ? L10n.string("当前无活动链路")
+                        : String(format: L10n.string("共 %d 条连接"), hardware.cableItems.count)
                 ) {
                     if let adapter = hardware.powerAdapterGroup {
                         SettingsDetailGroupCard(group: adapter, accent: Color(nsColor: .systemOrange))
                     } else if hardware.cableItems.isEmpty {
                         SettingsEmptyState(
                             symbolName: "cable.connector.slash",
-                            title: "无活动线缆"
+                            title: L10n.string("无活动线缆")
                         )
                     } else {
                         SettingsValueRow(
-                            title: "活动端口",
+                            title: L10n.string("活动端口"),
                             value: "\(hardware.cableItems.count)",
                             accent: Color(nsColor: .systemPurple)
                         )
@@ -402,15 +404,15 @@ private struct SettingsCableDetailCard: View {
         case .magSafe:
             return "MagSafe"
         case .power:
-            return "供电"
+            return L10n.string("供电")
         case .usbC:
             return "USB-C"
         case .thunderbolt:
             return "TB / USB4"
         case .display:
-            return "显示"
+            return L10n.string("显示")
         case .unknown:
-            return "未知"
+            return L10n.string("未知")
         }
     }
 
@@ -450,7 +452,7 @@ private struct SettingsCableDetailCard: View {
                 if item.detailGroups.isEmpty {
                     SettingsEmptyState(
                         symbolName: "info.circle",
-                        title: "暂无更多细节"
+                        title: L10n.string("暂无更多细节")
                     )
                 } else {
                     ForEach(item.detailGroups) { group in
@@ -507,10 +509,10 @@ private struct SettingsDisplayView: View {
                 focusModeSection
 
                 SettingsSection(
-                    title: "外接显示器",
+                    title: L10n.string("外接显示器"),
                     subtitle: model.hasExternalDisplay
-                        ? "\(model.displayItems.count) 台可管理"
-                        : "未检测到外接屏"
+                        ? String(format: L10n.string("%d 台可管理"), model.displayItems.count)
+                        : L10n.string("未检测到外接屏")
                 ) {
                     VStack(spacing: 10) {
                         if model.hasExternalDisplay {
@@ -522,7 +524,7 @@ private struct SettingsDisplayView: View {
                         } else {
                             SettingsEmptyState(
                                 symbolName: "display.trianglebadge.exclamationmark",
-                                title: "无外接显示器"
+                                title: L10n.string("无外接显示器")
                             )
                         }
 
@@ -572,7 +574,7 @@ private struct SettingsDisplayView: View {
                 }
 
                 if model.hasExternalDisplay {
-                    SettingsSection(title: "实时控制", subtitle: model.selectedDisplayName) {
+                    SettingsSection(title: L10n.string("实时控制"), subtitle: model.selectedDisplayName) {
                         VStack(spacing: 10) {
                             ForEach(model.sliderItems) { item in
                                 displaySliderCard(item)
@@ -594,7 +596,7 @@ private struct SettingsDisplayView: View {
                                     Button {
                                         model.toggleMute()
                                     } label: {
-                                        Text(model.selectedMuted ? "取消静音" : "静音")
+                                        Text(L10n.string(model.selectedMuted ? "取消静音" : "静音"))
                                             .font(.system(size: 12, weight: .semibold))
                                             .padding(.horizontal, 12)
                                             .padding(.vertical, 8)
@@ -626,7 +628,7 @@ private struct SettingsDisplayView: View {
 
                 if model.presetAvailable, !model.presetItems.isEmpty {
                     SettingsSection(
-                        title: "色域预设",
+                        title: L10n.string("色域预设"),
                         subtitle: model.selectedDisplayName
                     ) {
                         VStack(spacing: 12) {
@@ -708,7 +710,7 @@ private struct SettingsDisplayView: View {
         let accent = Color(nsColor: .systemTeal)
         let permissionGranted = permissions.snapshot.accessibilityTrusted
 
-        return SettingsSection(title: "聚焦模式", subtitle: "自动突出当前显示器") {
+        return SettingsSection(title: L10n.string("聚焦模式"), subtitle: L10n.string("自动突出当前显示器")) {
             VStack(spacing: 8) {
                 SettingsInnerCard {
                     HStack(spacing: 12) {
@@ -785,7 +787,7 @@ private struct SettingsDisplayView: View {
 
                         Spacer(minLength: 12)
 
-                        Text(permissionGranted ? "已授权" : "未授权")
+                        Text(L10n.string(permissionGranted ? "已授权" : "未授权"))
                             .font(.system(size: 11, weight: .semibold))
                             .foregroundStyle(permissionGranted ? Color.green : Color.orange)
 
@@ -906,13 +908,13 @@ private struct SettingsDisplayView: View {
     private func chineseTitle(for kind: DisplayControlKind) -> String {
         switch kind {
         case .brightness:
-            return "亮度"
+            return L10n.string("亮度")
         case .contrast:
-            return "对比度"
+            return L10n.string("对比度")
         case .volume:
-            return "音量"
+            return L10n.string("音量")
         case .mute:
-            return "静音"
+            return L10n.string("静音")
         }
     }
 
@@ -936,7 +938,7 @@ private struct GeneralSettingsView: View {
     var body: some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(alignment: .leading, spacing: SettingsChrome.sectionSpacing) {
-                SettingsSection(title: "启动") {
+                SettingsSection(title: L10n.string("启动")) {
                     SettingsInnerCard {
                         HStack(spacing: 12) {
                             SettingsIconBadge(
