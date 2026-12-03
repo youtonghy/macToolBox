@@ -180,6 +180,110 @@ final class OCRFeatureServiceTests: XCTestCase {
         }))
     }
 
+    func testIdleEngineIsReleasedAndReloadedOnNextRequest() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ocr-feature-idle-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let factory = CountingEngineFactory(recognitionDelay: .zero)
+        let service = try await makeInstalledTinyService(
+            root: root,
+            idleTimeout: .milliseconds(100),
+            factory: factory
+        )
+        let source = CGImageScreenshotSource(image: makeImage())
+
+        _ = try await service.recognize(source: source, settings: .defaults)
+        _ = try await service.recognize(source: source, settings: .defaults)
+        var resident = await service.hasResidentEngine
+        XCTAssertTrue(resident)
+        XCTAssertEqual(factory.createdCount, 1)
+
+        try await waitUntil { await !service.hasResidentEngine }
+
+        _ = try await service.recognize(source: source, settings: .defaults)
+        resident = await service.hasResidentEngine
+        XCTAssertTrue(resident)
+        XCTAssertEqual(factory.createdCount, 2)
+    }
+
+    func testIdleReleaseWaitsForInFlightRecognition() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ocr-feature-inflight-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let factory = CountingEngineFactory(recognitionDelay: .milliseconds(400))
+        let service = try await makeInstalledTinyService(
+            root: root,
+            idleTimeout: .milliseconds(50),
+            factory: factory
+        )
+        let source = CGImageScreenshotSource(image: makeImage())
+
+        // A first request schedules a short idle release; the second, slow
+        // request must cancel it and keep the engine for its whole duration.
+        _ = try await service.recognize(source: source, settings: .defaults)
+        _ = try await service.recognize(source: source, settings: .defaults)
+
+        XCTAssertEqual(factory.createdCount, 1)
+        try await waitUntil { await !service.hasResidentEngine }
+    }
+
+    func testReleaseEngineDropsCachedEngine() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ocr-feature-release-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let factory = CountingEngineFactory(recognitionDelay: .zero)
+        let service = try await makeInstalledTinyService(
+            root: root,
+            idleTimeout: .seconds(120),
+            factory: factory
+        )
+        let source = CGImageScreenshotSource(image: makeImage())
+        _ = try await service.recognize(source: source, settings: .defaults)
+
+        await service.releaseEngine()
+
+        let resident = await service.hasResidentEngine
+        XCTAssertFalse(resident)
+        _ = try await service.recognize(source: source, settings: .defaults)
+        XCTAssertEqual(factory.createdCount, 2)
+    }
+
+    private func makeInstalledTinyService(
+        root: URL,
+        idleTimeout: Duration,
+        factory: CountingEngineFactory
+    ) async throws -> OCRFeatureService {
+        let payload = Data("fake det model".utf8)
+        let file = OCRModelFileManifest(
+            relativePath: "det/inference.onnx",
+            url: immutableURL("det/inference.onnx"),
+            byteCount: Int64(payload.count),
+            sha256: SHA256.hash(data: payload).map { String(format: "%02x", $0) }.joined()
+        )
+        let manifest = try makeOCRManifest(files: [file])
+        let service = OCRFeatureService(
+            rootDirectory: root,
+            catalogOverride: OCRModelCatalog(schemaVersion: 1, models: [manifest]),
+            downloader: FeatureServiceFileDownloader(payloads: [file.url: payload]),
+            engineIdleTimeout: idleTimeout,
+            engineFactory: { _, _ in factory.make() }
+        )
+        _ = try await service.install(selection: manifest.selection, userConsented: true)
+        return service
+    }
+
+    private func waitUntil(
+        timeout: Duration = .seconds(5),
+        _ condition: () async -> Bool
+    ) async throws {
+        let deadline = ContinuousClock.now + timeout
+        while ContinuousClock.now < deadline {
+            if await condition() { return }
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTFail("condition not met within \(timeout)")
+    }
+
     private func makeImage() -> CGImage {
         let context = CGContext(
             data: nil,
@@ -191,6 +295,42 @@ final class OCRFeatureServiceTests: XCTestCase {
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
         return context.makeImage()!
+    }
+}
+
+private final class CountingEngineFactory: @unchecked Sendable {
+    private let lock = NSLock()
+    private var count = 0
+    let recognitionDelay: Duration
+
+    init(recognitionDelay: Duration) {
+        self.recognitionDelay = recognitionDelay
+    }
+
+    var createdCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return count
+    }
+
+    func make() -> any PaddleTextRecognizing {
+        lock.lock()
+        count += 1
+        lock.unlock()
+        return FakePaddleEngine(delay: recognitionDelay)
+    }
+}
+
+private actor FakePaddleEngine: PaddleTextRecognizing {
+    let delay: Duration
+
+    init(delay: Duration) {
+        self.delay = delay
+    }
+
+    func recognize(source: ScreenshotImageSource) async throws -> TextOCRDocument {
+        if delay > .zero { try await Task.sleep(for: delay) }
+        return TextOCRDocument(lines: [])
     }
 }
 

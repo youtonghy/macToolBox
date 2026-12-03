@@ -65,6 +65,40 @@ final class OCRModelStoreTests: XCTestCase {
         XCTAssertEqual(try store.state(for: manifest), .notInstalled)
     }
 
+    func testVerifiedFileCacheIsInvalidatedWhenContentChangesInPlace() throws {
+        let root = temporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let data = Data("verified model".utf8)
+        let manifest = try makeOCRManifest(files: [
+            OCRModelFileManifest(
+                relativePath: "det/inference.onnx",
+                url: immutableURL("det/inference.onnx"),
+                byteCount: Int64(data.count),
+                sha256: SHA256.hash(data: data).hexString
+            ),
+        ])
+        let store = OCRModelStore(rootDirectory: root)
+        let staging = try store.makeStagingDirectory(for: manifest)
+        let stagedFile = staging.appendingPathComponent("det/inference.onnx")
+        try FileManager.default.createDirectory(
+            at: stagedFile.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try data.write(to: stagedFile)
+        let installed = try store.publish(manifest: manifest, stagingDirectory: staging)
+        XCTAssertEqual(try store.state(for: manifest), .ready)
+        XCTAssertEqual(try store.state(for: manifest), .ready)
+
+        // Same length, different bytes, written in place (same inode).
+        let file = installed.appendingPathComponent("det/inference.onnx")
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.write(contentsOf: Data("tampered model".utf8))
+        try handle.close()
+
+        XCTAssertEqual(try store.state(for: manifest), .corrupt)
+    }
+
     func testRemovesHiddenAbandonedStagingDirectories() throws {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }

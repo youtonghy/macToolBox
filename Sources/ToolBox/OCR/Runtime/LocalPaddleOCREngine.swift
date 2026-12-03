@@ -1,6 +1,12 @@
 import CoreGraphics
 import Foundation
 
+/// What OCRFeatureService needs from a loaded PP-OCR engine; lets tests
+/// exercise engine caching without ONNX Runtime or model files.
+protocol PaddleTextRecognizing: AnyObject, Sendable {
+    func recognize(source: ScreenshotImageSource) async throws -> TextOCRDocument
+}
+
 enum LocalPaddleOCREngineError: Error, Equatable {
     case invalidDetectionOutput([Int64])
     case invalidRecognitionShape([Int])
@@ -88,7 +94,7 @@ enum PaddleOCRRecognitionMerger {
     }
 }
 
-actor LocalPaddleOCREngine {
+actor LocalPaddleOCREngine: PaddleTextRecognizing {
     private let configuration: PaddleOCRModelConfiguration
     private let detectionSession: PaddleOCRInferenceSession
     private let recognitionSession: PaddleOCRInferenceSession
