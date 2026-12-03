@@ -13,11 +13,18 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
     private let injectedTransportFactory: ((CGDirectDisplayID) -> DDCTransport?)?
     private let verificationPolicy: DisplayColorPresetVerificationPolicy
     private let sleepNanos: (UInt64) -> Void
+    private let uptime: () -> TimeInterval
     private var transports: [CGDirectDisplayID: DDCTransport] = [:]
     private var unavailableReasons: [CGDirectDisplayID: String] = [:]
     private var lastConnectionTokens: [CGDirectDisplayID: UInt64?] = [:]
     private var valueStore = DisplayControlValueStore()
     private var capabilityStore = DisplayCapabilityStore()
+
+    /// How long a failed capability read suppresses re-probing the same
+    /// connection. Display reconfiguration and wake clear it sooner through
+    /// `invalidateCapabilityReadFailures()`; this bound only covers a monitor
+    /// that recovers without any system display event.
+    static let capabilityFailureRetryInterval: TimeInterval = 5 * 60
 
     init() {
         onlineDisplayIDsProvider = Self.onlineDisplayIDs
@@ -28,6 +35,7 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
         sleepNanos = { nanos in
             Thread.sleep(forTimeInterval: Double(nanos) / 1_000_000_000)
         }
+        uptime = { ProcessInfo.processInfo.systemUptime }
     }
 
     init(
@@ -38,7 +46,8 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
         verificationPolicy: DisplayColorPresetVerificationPolicy = .poc,
         sleepNanos: @escaping (UInt64) -> Void = { nanos in
             Thread.sleep(forTimeInterval: Double(nanos) / 1_000_000_000)
-        }
+        },
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     ) {
         onlineDisplayIDsProvider = onlineDisplayIDs
         hardwareIdentityProvider = identity
@@ -46,11 +55,23 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
         injectedTransportFactory = transportFactory
         self.verificationPolicy = verificationPolicy
         self.sleepNanos = sleepNanos
+        self.uptime = uptime
     }
 
     func refresh() async throws {
         try await queue.asyncCancellable {
             try self.refreshConnectionsLocked(displayIDs: self.onlineDisplayIDsProvider())
+        }
+    }
+
+    func invalidateCapabilityReadFailures() async {
+        do {
+            try await queue.asyncCancellable {
+                self.capabilityStore.invalidateFailures()
+            }
+        } catch {
+            // Only cancellation can land here; the caller's refresh is being
+            // cancelled too, and the next lifecycle refresh invalidates again.
         }
     }
 
@@ -504,6 +525,14 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
         let report: DDCCapabilityReport
         if let cached = capabilityStore.report(for: cacheKey) {
             report = cached
+        } else if capabilityStore.hasRecentFailure(
+            for: cacheKey,
+            now: uptime(),
+            retryInterval: Self.capabilityFailureRetryInterval
+        ) {
+            // The model fallback records a report on success, so a recorded
+            // failure means both the live read and the fallback failed.
+            return unavailableColorPreset(reason: "The display capability report could not be read and validated.")
         } else if case let .success(rawString) = transport.readCapabilityString(options: .probe),
                   case let .success(parsed) = DDCCapabilityParser.parse(rawString) {
             let advertisedPresetValues: String
@@ -540,6 +569,7 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
         ) {
             report = fallback
         } else {
+            capabilityStore.recordFailure(for: cacheKey, at: uptime())
             return unavailableColorPreset(reason: "The display capability report could not be read and validated.")
         }
 

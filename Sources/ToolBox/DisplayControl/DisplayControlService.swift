@@ -135,6 +135,10 @@ final class DisplayControlService: ObservableObject {
     private lazy var displayReconfigurationContext = DisplayControlReconfigurationContext(service: self)
 
     private var refreshTask: Task<Void, Never>?
+    /// Set by lifecycle refreshes and cleared once the provider has dropped
+    /// its failed capability reads, so a later plain refresh that cancels the
+    /// lifecycle one still performs the invalidation.
+    private var capabilityReadRetryPending = false
     private var refreshAfterWritesTask: Task<Void, Never>?
     private var refreshAfterWritesID: UUID?
     private var lifecycleRefreshTask: Task<Void, Never>?
@@ -234,12 +238,27 @@ final class DisplayControlService: ObservableObject {
     }
 
     func refresh() {
+        refresh(retryingCapabilityReads: false)
+    }
+
+    /// `retryingCapabilityReads` is set for display reconfiguration and wake
+    /// refreshes: the provider otherwise skips displays whose capability
+    /// read failed, because re-probing them on every refresh is slow.
+    private func refresh(retryingCapabilityReads: Bool) {
         guard !isSuspended else { return }
+        if retryingCapabilityReads {
+            capabilityReadRetryPending = true
+        }
 
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             guard let self else { return }
             do {
+                if capabilityReadRetryPending {
+                    await provider.invalidateCapabilityReadFailures()
+                    try Task.checkCancellation()
+                    capabilityReadRetryPending = false
+                }
                 let next = try await provider.snapshot()
                 try Task.checkCancellation()
                 lastRefreshError = nil
@@ -1202,7 +1221,7 @@ final class DisplayControlService: ObservableObject {
                 }
                 self.lifecycleRefreshTask = nil
                 self.lifecycleRefreshID = nil
-                self.refresh()
+                self.refresh(retryingCapabilityReads: true)
             } catch is CancellationError {
                 return
             } catch {

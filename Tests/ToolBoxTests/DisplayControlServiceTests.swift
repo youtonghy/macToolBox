@@ -83,6 +83,7 @@ actor RecordingDisplayControlProvider: DisplayControlProviding {
     private var firstWriteStartedWaiters: [CheckedContinuation<Void, Never>] = []
     private var writeWaiters: [WriteWaiter] = []
     private var snapshotCount = 0
+    private var capabilityInvalidationCount = 0
     private var shouldBlockNextSnapshot = false
     private var blockedSnapshotRelease: CheckedContinuation<Void, Never>?
     private var blockedSnapshotStartedWaiters: [CheckedContinuation<Void, Never>] = []
@@ -209,6 +210,14 @@ actor RecordingDisplayControlProvider: DisplayControlProviding {
 
     func recordedSnapshotCount() -> Int {
         snapshotCount
+    }
+
+    func recordedCapabilityInvalidationCount() -> Int {
+        capabilityInvalidationCount
+    }
+
+    func invalidateCapabilityReadFailures() async {
+        capabilityInvalidationCount += 1
     }
 
     func blockNextSnapshot() {
@@ -380,6 +389,28 @@ final class DisplayControlServiceTests: XCTestCase {
 
         let finalCount = await provider.recordedSnapshotCount()
         XCTAssertEqual(finalCount, initialCount + 1)
+    }
+
+    func testReconfigurationRefreshRetriesFailedCapabilityReads() async {
+        let provider = RecordingDisplayControlProvider()
+        let service = DisplayControlService(
+            provider: provider,
+            timing: .immediateForTests,
+            observesSystemEvents: false
+        )
+        service.start()
+        defer { service.stop() }
+
+        await waitForSnapshotCount(provider, atLeast: 1)
+        service.refresh()
+        await waitForSnapshotCount(provider, atLeast: 2)
+        let plainRefreshInvalidations = await provider.recordedCapabilityInvalidationCount()
+        XCTAssertEqual(plainRefreshInvalidations, 0)
+
+        service.handleDisplayReconfiguration()
+        await waitForSnapshotCount(provider, atLeast: 3)
+        let reconfigurationInvalidations = await provider.recordedCapabilityInvalidationCount()
+        XCTAssertEqual(reconfigurationInvalidations, 1)
     }
 
     func testSleepCancelsQueuedReconfigurationRefresh() async {
