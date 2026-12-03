@@ -1170,9 +1170,9 @@ private struct ScreenshotCanvasView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let fitScale = min(
-                proxy.size.width / max(1, model.imageSize.width),
-                proxy.size.height / max(1, model.imageSize.height)
+            let fitScale = ScreenshotCanvasFit.scale(
+                imageSize: model.imageSize,
+                viewportSize: proxy.size
             )
             let contentSize = CGSize(
                 width: max(proxy.size.width, model.imageSize.width * fitScale * model.zoom),

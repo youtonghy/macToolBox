@@ -57,16 +57,47 @@ final class ScreenshotEditorPreviewTests: XCTestCase {
         let document = ScreenshotDocument(baseImage: source)
         let builder = ScreenshotEditorPreviewBuilder(
             maximumPixelDimension: 2_000,
+            maximumPixelCount: 2_400_000,
             maximumBandBytes: 400_000
         )
 
         let preview = try builder.makeBasePreview(document: document)
 
-        XCTAssertEqual(preview.baseImage.width, 33)
-        XCTAssertEqual(preview.baseImage.height, 2_000)
-        XCTAssertEqual(preview.scale, 1.0 / 30.0, accuracy: 0.000_001)
+        // Bounded by pixel count, not by the 2000 px dimension limit, so the
+        // long capture stays 200 px wide instead of collapsing to 33 px.
+        XCTAssertEqual(preview.baseImage.width, 200)
+        XCTAssertEqual(preview.baseImage.height, 12_000)
+        XCTAssertEqual(preview.scale, 0.2, accuracy: 0.000_001)
         XCTAssertLessThanOrEqual(source.maximumRequestedBytes, 400_000)
         XCTAssertGreaterThan(source.requestCount, 1)
+    }
+
+    func testWidePreviewIsStillBoundedByDimensionLimit() throws {
+        let source = PreviewRecordingImageSource(width: 4_000, height: 1_000)
+        let builder = ScreenshotEditorPreviewBuilder(maximumPixelDimension: 2_000)
+
+        let preview = try builder.makeBasePreview(document: ScreenshotDocument(baseImage: source))
+
+        XCTAssertEqual(preview.baseImage.width, 2_000)
+        XCTAssertEqual(preview.baseImage.height, 500)
+    }
+
+    func testCanvasFitsLongCapturesToWidthAndOrdinaryImagesEntirely() {
+        let viewport = CGSize(width: 800, height: 600)
+
+        XCTAssertEqual(
+            ScreenshotCanvasFit.scale(imageSize: CGSize(width: 1_600, height: 900), viewportSize: viewport),
+            0.5
+        )
+        XCTAssertEqual(
+            ScreenshotCanvasFit.scale(imageSize: CGSize(width: 1_600, height: 30_000), viewportSize: viewport),
+            0.5
+        )
+        // A narrow long capture is not blown up past its own size.
+        XCTAssertEqual(
+            ScreenshotCanvasFit.scale(imageSize: CGSize(width: 200, height: 3_000), viewportSize: viewport),
+            1
+        )
     }
 
     func testPreviewRenderScalesAnnotationCoordinatesAndStrokeWidth() throws {
