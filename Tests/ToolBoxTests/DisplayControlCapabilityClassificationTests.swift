@@ -75,6 +75,32 @@ final class DisplayControlCapabilityClassificationTests: XCTestCase {
         XCTAssertTrue(brightness.status.isWritable)
     }
 
+    func testFailedVCPReadReportsUnknownValueInsteadOfAssumedDefault() async throws {
+        let transport = ClassifiedTransport()
+        let provider = DarwinDisplayControlProvider(
+            onlineDisplayIDs: { [self.displayID] },
+            // No serial number: no brightness memory identity, so nothing
+            // remembered can stand in for the failed read.
+            identity: { _ in DisplayHardwareIdentity(vendorNumber: 1, modelNumber: 2, serialNumber: nil) },
+            transportFactory: { _ in transport }
+        )
+
+        let snapshot = try await provider.snapshot()
+
+        for kind in DisplayControlKind.allCases {
+            let control = try capability(kind, in: snapshot)
+            XCTAssertEqual(control.status, .writeOnly, "\(kind)")
+            XCTAssertNil(control.value, "\(kind) must not report an assumed value")
+        }
+
+        _ = try await provider.writeValue(displayID: displayID, kind: .contrast, normalizedValue: 0.3)
+        let afterWrite = try await provider.snapshot()
+        let contrast = try capability(.contrast, in: afterWrite)
+        XCTAssertEqual(contrast.status, .writeOnly)
+        XCTAssertEqual(try XCTUnwrap(contrast.value).normalized, 0.3, accuracy: 0.0001)
+        XCTAssertNil(try capability(.brightness, in: afterWrite).value)
+    }
+
     func testProbeChecksumFailureKeepsControlWriteOnly() async throws {
         let transport = ClassifiedTransport()
         transport.outcomesByCommand[DDCVCPCommand.audioSpeakerVolume.rawValue] =

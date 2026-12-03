@@ -217,16 +217,18 @@ final class DisplayControlMenuModel: ObservableObject {
         }
 
         let pending = pendingValues[DisplayControlPendingKey(displayID: display.id, kind: kind)]
-        let value = pending
+        let knownValue = pending
             ?? service.presentedValue(displayID: display.id, kind: kind)
             ?? capability.value?.normalized
-            ?? 0
+        // An unreadable control stays writable but shows "--" instead of a
+        // made-up number; its thumb rests mid-track until a write lands.
+        let value = knownValue ?? DisplayControlService.unknownValueStepBaseline
         return DisplayControlSliderItem(
             kind: kind,
             title: kind.title,
             symbolName: Self.symbolName(for: kind, value: value),
             value: value,
-            percentText: Self.percentText(kind: kind, value: value),
+            percentText: knownValue.map { Self.percentText(kind: kind, value: $0) } ?? "--",
             step: service.normalizedStep(displayID: display.id, kind: kind),
             isEnabled: capability.status.isWritable && kind.isContinuous,
             unavailableReason: capability.unavailableReason

@@ -1297,7 +1297,10 @@ private actor QuantizingDisplayControlProvider: DisplayControlProviding {
     func refresh() async throws {}
 
     func readValue(displayID: CGDirectDisplayID, kind: DisplayControlKind) async throws -> DisplayControlValue {
-        store.value(for: DisplayControlValueKey(displayID: displayID, kind: kind))
+        guard let value = store.value(for: DisplayControlValueKey(displayID: displayID, kind: kind)) else {
+            throw DisplayControlError.readFailed(displayID, kind)
+        }
+        return value
     }
 
     func writeValue(
