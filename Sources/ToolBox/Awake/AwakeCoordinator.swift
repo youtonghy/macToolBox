@@ -16,7 +16,7 @@ final class AwakeCoordinator {
         var errorDescription: String? {
             switch self {
             case let .assertionCreationFailed(result):
-                return "无法创建防休眠系统断言（IOKit 错误码：\(result)）。"
+                return String(format: L10n.string("无法创建防休眠系统断言（IOKit 错误码：%d）。"), result)
             }
         }
     }

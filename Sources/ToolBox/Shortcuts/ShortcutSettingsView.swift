@@ -16,7 +16,7 @@ struct ShortcutSettingsView: View {
                     issueSection(issue)
                 }
 
-                SettingsSection(title: "全局快捷键") {
+                SettingsSection(title: L10n.string("全局快捷键")) {
                     VStack(spacing: 8) {
                         ForEach(model.rules, id: \.id) { rule in
                             shortcutRow(rule)
@@ -78,7 +78,7 @@ struct ShortcutSettingsView: View {
 
                     Spacer(minLength: 8)
 
-                    Text(isRecording ? "录制中" : rule.binding.displayText)
+                    Text(isRecording ? L10n.string("录制中") : rule.binding.displayText)
                         .font(.system(size: 12, weight: .semibold, design: .monospaced))
                         .foregroundStyle(isRecording ? rule.id.accent : .primary)
                         .frame(minWidth: 88, alignment: .trailing)
@@ -95,7 +95,7 @@ struct ShortcutSettingsView: View {
                     .frame(width: 28, height: 28)
                     .background(Color.primary.opacity(0.07))
                     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .help(isRecording ? "取消录制" : "录制快捷键")
+                    .help(L10n.string(isRecording ? "取消录制" : "录制快捷键"))
 
                     Button {
                         recorderErrorAction = nil
@@ -132,7 +132,7 @@ struct ShortcutSettingsView: View {
                 }
 
                 if recorderErrorAction == rule.id {
-                    inlineIssue("快捷键必须包含 Control、Option、Shift 或 Command")
+                    inlineIssue(L10n.string("快捷键必须包含 Control、Option、Shift 或 Command"))
                 } else if let rowIssue {
                     inlineIssue(issueMessage(rowIssue))
                 }
@@ -148,7 +148,7 @@ struct ShortcutSettingsView: View {
     }
 
     private func loadIssueSection(_ issue: ShortcutRuleStoreIssue) -> some View {
-        SettingsSection(title: "规则状态") {
+        SettingsSection(title: L10n.string("规则状态")) {
             SettingsInnerCard {
                 HStack(spacing: 12) {
                     SettingsIconBadge(
@@ -166,7 +166,7 @@ struct ShortcutSettingsView: View {
     }
 
     private func issueSection(_ issue: ShortcutSettingsIssue) -> some View {
-        SettingsSection(title: "快捷键状态") {
+        SettingsSection(title: L10n.string("快捷键状态")) {
             SettingsInnerCard {
                 HStack(spacing: 12) {
                     SettingsIconBadge(
@@ -196,30 +196,30 @@ struct ShortcutSettingsView: View {
     private func issueMessage(_ issue: ShortcutSettingsIssue) -> String {
         switch issue {
         case .duplicateBinding:
-            return "该组合键已用于其他动作"
+            return L10n.string("该组合键已用于其他动作")
         case .invalidShortcut:
-            return "快捷键规则无效"
+            return L10n.string("快捷键规则无效")
         case .protectedShortcut:
-            return "擦屏幕退出快捷键必须保持启用"
+            return L10n.string("擦屏幕退出快捷键必须保持启用")
         case .systemConflict:
-            return "系统或其他应用已占用该组合键"
+            return L10n.string("系统或其他应用已占用该组合键")
         case .registryUnavailable:
-            return "快捷键服务尚未启动"
+            return L10n.string("快捷键服务尚未启动")
         case .cleanupRequired:
-            return "快捷键服务需要重新启动后再修改"
+            return L10n.string("快捷键服务需要重新启动后再修改")
         case .persistenceFailure:
-            return "快捷键无法保存"
+            return L10n.string("快捷键无法保存")
         case .rollbackFailure:
-            return "快捷键恢复失败，请重新启动应用"
+            return L10n.string("快捷键恢复失败，请重新启动应用")
         }
     }
 
     private func loadIssueMessage(_ issue: ShortcutRuleStoreIssue) -> String {
         switch issue {
         case .corruptData:
-            return "已保存的快捷键规则损坏，当前使用默认规则"
+            return L10n.string("已保存的快捷键规则损坏，当前使用默认规则")
         case let .unknownSchema(version):
-            return "快捷键规则版本 \(version) 不受支持，当前使用默认规则"
+            return String(format: L10n.string("快捷键规则版本 %d 不受支持，当前使用默认规则"), version)
         }
     }
 }
@@ -227,10 +227,10 @@ struct ShortcutSettingsView: View {
 private extension ShortcutActionID {
     var title: String {
         switch self {
-        case .captureRegion: "区域截图"
-        case .screenWipeExit: "退出擦屏幕"
-        case .clipboardHistory: "剪贴板历史"
-        case .duoEffectToggle: "Duo 效果"
+        case .captureRegion: L10n.string("区域截图")
+        case .screenWipeExit: L10n.string("退出擦屏幕")
+        case .clipboardHistory: L10n.string("剪贴板历史")
+        case .duoEffectToggle: L10n.string("Duo 效果")
         }
     }
 

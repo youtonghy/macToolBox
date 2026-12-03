@@ -386,7 +386,7 @@ final class AudioProcessRegistry: ObservableObject {
             return
         }
         guard result.failureCount == 0 else {
-            lastError = "\(result.failureCount) 个音频进程在刷新时已失效，保留上次稳定状态。"
+            lastError = String(format: L10n.string("%d 个音频进程在刷新时已失效，保留上次稳定状态。"), result.failureCount)
             schedulePartialReloadRetry()
             return
         }

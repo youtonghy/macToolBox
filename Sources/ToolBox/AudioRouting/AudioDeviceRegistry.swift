@@ -170,7 +170,7 @@ final class AudioDeviceRegistry: ObservableObject {
             )
         }
         for uid in rememberedUIDs where devices[uid] == nil {
-            devices[uid] = AudioOutputDevice(uid: uid, name: "不可用的设备", isAvailable: false)
+            devices[uid] = AudioOutputDevice(uid: uid, name: L10n.string("不可用的设备"), isAvailable: false)
         }
         return devices.values.sorted {
             // Remembered unavailable devices stay first so the broken selection is visible.
@@ -227,20 +227,20 @@ final class AudioDeviceRegistry: ObservableObject {
         let system = AudioObjectID(kAudioObjectSystemObject)
         guard AudioObjectAddPropertyListenerBlock(system, &devicesAddress, .main, callback) == noErr else {
             session.stop()
-            lastError = "无法监听 Core Audio 输出设备变化。"
+            lastError = L10n.string("无法监听 Core Audio 输出设备变化。")
             return
         }
         guard AudioObjectAddPropertyListenerBlock(system, &defaultAddress, .main, callback) == noErr else {
             AudioObjectRemovePropertyListenerBlock(system, &devicesAddress, .main, callback)
             session.stop()
-            lastError = "无法监听 Core Audio 默认输出变化。"
+            lastError = L10n.string("无法监听 Core Audio 默认输出变化。")
             return
         }
         guard AudioObjectAddPropertyListenerBlock(system, &serviceRestartedAddress, .main, callback) == noErr else {
             AudioObjectRemovePropertyListenerBlock(system, &defaultAddress, .main, callback)
             AudioObjectRemovePropertyListenerBlock(system, &devicesAddress, .main, callback)
             session.stop()
-            lastError = "无法监听 Core Audio 服务重启。"
+            lastError = L10n.string("无法监听 Core Audio 服务重启。")
             return
         }
         listener = callback
@@ -405,7 +405,7 @@ final class AudioDeviceRegistry: ObservableObject {
             return
         }
         guard result.failureCount == 0 else {
-            lastError = "\(result.failureCount) 个输出设备在刷新时已失效，保留上次稳定状态。"
+            lastError = String(format: L10n.string("%d 个输出设备在刷新时已失效，保留上次稳定状态。"), result.failureCount)
             pendingServiceRestart = pendingServiceRestart || serviceRestarted
             pendingRouteChange = pendingRouteChange || routeChanged
             schedulePartialReloadRetry()

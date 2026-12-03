@@ -8,7 +8,7 @@ enum AppUpdateChannel: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .stable: return "正式版"
+        case .stable: return L10n.string("正式版")
         case .beta: return "Beta"
         }
     }

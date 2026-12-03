@@ -14,7 +14,7 @@ struct BrightnessScheduleSettingsView: View {
     private let accent = Color(nsColor: .systemTeal)
 
     var body: some View {
-        SettingsSection(title: "定时亮度", subtitle: runtimeSubtitle) {
+        SettingsSection(title: L10n.string("定时亮度"), subtitle: runtimeSubtitle) {
             VStack(alignment: .leading, spacing: 10) {
                 if let issue = coordinator.configurationIssue {
                     inlineNotice(issue.message, accent: Color(nsColor: .systemOrange))
@@ -112,7 +112,7 @@ struct BrightnessScheduleSettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(!canAddSegment)
-                    .help(canAddSegment ? "添加时段" : "已无法添加更多分钟级时段")
+                    .help(L10n.string(canAddSegment ? "添加时段" : "已无法添加更多分钟级时段"))
                     .accessibilityLabel("添加时段")
                 }
             }
@@ -190,7 +190,7 @@ struct BrightnessScheduleSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(!canDelete)
-                .help(canDelete ? "删除时段" : "至少保留一个时段")
+                .help(L10n.string(canDelete ? "删除时段" : "至少保留一个时段"))
                 .accessibilityLabel("删除时段")
             }
         }
@@ -340,9 +340,9 @@ struct BrightnessScheduleSettingsView: View {
             editorError = nil
             saveError = nil
         } catch {
-            saveError = "保存失败，当前计划未更改"
+            saveError = L10n.string("保存失败，当前计划未更改")
             if let localized = error as? LocalizedError, let description = localized.errorDescription {
-                saveError = "保存失败，当前计划未更改（\(description)）"
+                saveError = String(format: L10n.string("保存失败，当前计划未更改（%@）"), description)
             }
         }
     }
@@ -352,16 +352,16 @@ struct BrightnessScheduleSettingsView: View {
     private var runtimeSubtitle: String {
         switch coordinator.runtimeState {
         case .disabled:
-            return "未启用"
+            return L10n.string("未启用")
         case .waitingForDisplays:
-            return "等待显示器"
+            return L10n.string("等待显示器")
         case let .active(percent, count, nextTransition, overrideCount):
-            var parts = ["\(percent)% · \(count) 台"]
+            var parts = [String(format: L10n.string("%d%% · %d 台"), percent, count)]
             if overrideCount > 0 {
-                parts.append("\(overrideCount) 台手动")
+                parts.append(String(format: L10n.string("%d 台手动"), overrideCount))
             }
             if let nextTransition {
-                parts.append("下次 \(Self.transitionTimeFormatter.string(from: nextTransition))")
+                parts.append(String(format: L10n.string("下次 %@"), Self.transitionTimeFormatter.string(from: nextTransition)))
             }
             return parts.joined(separator: " · ")
         }
@@ -376,22 +376,22 @@ struct BrightnessScheduleSettingsView: View {
 
     private func endLabel(for interval: BrightnessScheduleInterval) -> String {
         if coordinator.configuration.schedule.segments.count == 1 {
-            return "全天"
+            return L10n.string("全天")
         }
         let time = String(format: "%02d:%02d", interval.endMinute.hour, interval.endMinute.minute)
-        return interval.wrapsToNextDay ? "次日 \(time)" : time
+        return interval.wrapsToNextDay ? String(format: L10n.string("次日 %@"), time) : time
     }
 
     private func userMessage(for error: BrightnessScheduleValidationError) -> String {
         switch error {
         case .duplicateStartMinute:
-            return "该时间已存在，请选择其他时间"
+            return L10n.string("该时间已存在，请选择其他时间")
         case .noRoomForInsertion:
-            return "已无法添加更多分钟级时段"
+            return L10n.string("已无法添加更多分钟级时段")
         case .cannotRemoveLastSegment:
-            return "至少保留一个时段"
+            return L10n.string("至少保留一个时段")
         default:
-            return error.errorDescription ?? "日程无效"
+            return error.errorDescription ?? L10n.string("日程无效")
         }
     }
 

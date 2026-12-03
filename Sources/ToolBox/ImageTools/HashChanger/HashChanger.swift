@@ -45,9 +45,9 @@ enum ImageHashChanger {
 
         var description: String {
             switch self {
-            case let .malformed(detail): return "文件结构异常：\(detail)"
-            case let .validationFailed(detail): return "换 Hash 后校验失败：\(detail)"
-            case let .writeFailed(detail): return "写入失败：\(detail)"
+            case let .malformed(detail): return String(format: L10n.string("文件结构异常：%@"), detail)
+            case let .validationFailed(detail): return String(format: L10n.string("换 Hash 后校验失败：%@"), detail)
+            case let .writeFailed(detail): return String(format: L10n.string("写入失败：%@"), detail)
             }
         }
     }
@@ -67,7 +67,7 @@ enum ImageHashChanger {
             let outcome = try rehashOrThrow(url: url, beforeCommit: beforeCommit)
             return ImageHashResult(source: url, outcome: outcome)
         } catch is CancellationError {
-            return ImageHashResult(source: url, outcome: .failed(detail: "已取消。"))
+            return ImageHashResult(source: url, outcome: .failed(detail: L10n.string("已取消。")))
         } catch let error as HashChangeError {
             return ImageHashResult(source: url, outcome: .failed(detail: error.description))
         } catch {
@@ -78,7 +78,7 @@ enum ImageHashChanger {
     static func rehashOrThrow(url: URL, beforeCommit: () throws -> Void = {}) throws -> ImageHashOutcome {
         try Task.checkCancellation()
         guard let format = ImageFormat.detect(url: url) else {
-            return .unsupported(detail: "无法识别的图像格式。")
+            return .unsupported(detail: L10n.string("无法识别的图像格式。"))
         }
         let original = try Data(contentsOf: url, options: .mappedIfSafe)
         let before = ImageFileHashes(data: original)
@@ -87,7 +87,7 @@ enum ImageHashChanger {
         if let pixelCount = Self.estimatedPixelCount(original) {
             guard pixelCount <= ImagePipeline.maxPixelsPerImage else {
                 return .unsupported(
-                    detail: "图像超过单图 \(ImagePipeline.maxPixelsPerImage / 1_000_000)MP 上限，已跳过。"
+                    detail: String(format: L10n.string("图像超过单图 %dMP 上限，已跳过。"), ImagePipeline.maxPixelsPerImage / 1_000_000)
                 )
             }
         }
@@ -191,13 +191,13 @@ enum ImageHashChanger {
         guard let mutatedSource = CGImageSourceCreateWithData(mutated as CFData, nil),
               CGImageSourceGetCount(mutatedSource) > 0
         else {
-            throw HashChangeError.validationFailed("产物无法被系统解码。")
+            throw HashChangeError.validationFailed(L10n.string("产物无法被系统解码。"))
         }
         guard let originalSource = CGImageSourceCreateWithData(original as CFData, nil),
               CGImageSourceGetCount(originalSource) > 0,
               CGImageSourceGetCount(originalSource) == CGImageSourceGetCount(mutatedSource)
         else {
-            throw HashChangeError.validationFailed("原件无法解码或产物帧数发生变化。")
+            throw HashChangeError.validationFailed(L10n.string("原件无法解码或产物帧数发生变化。"))
         }
         for index in 0..<CGImageSourceGetCount(originalSource) {
             try Task.checkCancellation()
@@ -207,7 +207,7 @@ enum ImageHashChanger {
                 return originalPixels == mutatedPixels
             }
             guard equal else {
-                throw HashChangeError.validationFailed("产物像素与原件不一致，已放弃替换。")
+                throw HashChangeError.validationFailed(L10n.string("产物像素与原件不一致，已放弃替换。"))
             }
         }
     }

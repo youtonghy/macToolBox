@@ -23,16 +23,16 @@ enum AppUpdateInstallError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .missingArchive: return "该 Release 没有可用的应用更新包。"
-        case .invalidDownload: return "下载的更新包不完整或来源无效。"
-        case .invalidApplication: return "更新包中没有有效的 ToolBox 应用。"
-        case .invalidBundleIdentifier: return "更新包的应用标识与当前应用不一致。"
-        case .invalidVersion: return "更新包的版本与 GitHub Release 不一致。"
-        case .invalidSignature: return "更新包的代码签名校验失败。"
-        case .signingCertificateMismatch: return "更新包与当前应用不是由同一证书签名。"
-        case .insufficientDiskSpace: return "可用磁盘空间不足，无法下载并解压更新。"
-        case .installationLocationNotWritable: return "当前安装位置不可写，无法自动替换应用。"
-        case .helperLaunchFailed: return "无法启动更新安装程序。"
+        case .missingArchive: return L10n.string("该 Release 没有可用的应用更新包。")
+        case .invalidDownload: return L10n.string("下载的更新包不完整或来源无效。")
+        case .invalidApplication: return L10n.string("更新包中没有有效的 ToolBox 应用。")
+        case .invalidBundleIdentifier: return L10n.string("更新包的应用标识与当前应用不一致。")
+        case .invalidVersion: return L10n.string("更新包的版本与 GitHub Release 不一致。")
+        case .invalidSignature: return L10n.string("更新包的代码签名校验失败。")
+        case .signingCertificateMismatch: return L10n.string("更新包与当前应用不是由同一证书签名。")
+        case .insufficientDiskSpace: return L10n.string("可用磁盘空间不足，无法下载并解压更新。")
+        case .installationLocationNotWritable: return L10n.string("当前安装位置不可写，无法自动替换应用。")
+        case .helperLaunchFailed: return L10n.string("无法启动更新安装程序。")
         }
     }
 }

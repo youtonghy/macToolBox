@@ -16,8 +16,8 @@ enum ImageFileCollector {
 
         var errorDescription: String? {
             switch self {
-            case let .notFound(path): return "路径不存在：\(path)"
-            case let .readFailed(path): return "无法读取目录：\(path)"
+            case let .notFound(path): return String(format: L10n.string("路径不存在：%@"), path)
+            case let .readFailed(path): return String(format: L10n.string("无法读取目录：%@"), path)
             }
         }
     }

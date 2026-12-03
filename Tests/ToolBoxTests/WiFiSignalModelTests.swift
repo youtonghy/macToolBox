@@ -27,7 +27,7 @@ final class WiFiSignalModelTests: XCTestCase {
         XCTAssertEqual(WiFiChannelWidth.mhz40.displayText, "40 MHz")
         XCTAssertEqual(WiFiChannelWidth.mhz80.displayText, "80 MHz")
         XCTAssertEqual(WiFiChannelWidth.mhz160.displayText, "160 MHz")
-        XCTAssertEqual(WiFiChannelWidth.unknown.displayText, "系统未提供")
+        XCTAssertEqual(WiFiChannelWidth.unknown.displayText, L10n.string("系统未提供"))
     }
 
     @MainActor

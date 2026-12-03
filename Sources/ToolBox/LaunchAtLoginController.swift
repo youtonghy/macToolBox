@@ -21,9 +21,9 @@ final class LaunchAtLoginController: ObservableObject {
         } catch {
             refresh()
             AppAlert.show(
-                title: enabled ? "无法启用开机自启动" : "无法关闭开机自启动",
+                title: L10n.string(enabled ? "无法启用开机自启动" : "无法关闭开机自启动"),
                 message: error.localizedDescription,
-                primaryButton: ("打开登录项设置", {
+                primaryButton: (L10n.string("打开登录项设置"), {
                     SMAppService.openSystemSettingsLoginItems()
                 })
             )

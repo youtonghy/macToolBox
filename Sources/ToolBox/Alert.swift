@@ -13,7 +13,7 @@ enum AppAlert {
     static func show(title: String,
                      message: String,
                      primaryButton: (title: String, action: (() -> Void)?)? = nil,
-                     secondaryButtonTitle: String = "好") {
+                     secondaryButtonTitle: String = L10n.string("好")) {
         let present = {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()

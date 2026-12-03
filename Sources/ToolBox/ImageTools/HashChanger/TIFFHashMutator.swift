@@ -11,7 +11,7 @@ enum TIFFHashMutator {
 
         var description: String {
             switch self {
-            case let .malformed(detail): return "TIFF 结构异常：\(detail)"
+            case let .malformed(detail): return String(format: L10n.string("TIFF 结构异常：%@"), detail)
             }
         }
     }
@@ -24,7 +24,7 @@ enum TIFFHashMutator {
     static func mutate(_ data: Data, payload: Data) throws -> Data {
         guard data.count >= 8,
               data.prefix(4) == littleEndianHeader || data.prefix(4) == bigEndianHeader
-        else { throw Error.malformed("缺少 TIFF 头。") }
+        else { throw Error.malformed(L10n.string("缺少 TIFF 头。")) }
 
         var base = data
         if let start = framedTailStart(base) {
@@ -32,7 +32,7 @@ enum TIFFHashMutator {
         } else if let start = legacyTailStart(base) {
             base = Data(base[..<start])
         }
-        guard let size = UInt32(exactly: payload.count) else { throw Error.malformed("载荷过长。") }
+        guard let size = UInt32(exactly: payload.count) else { throw Error.malformed(L10n.string("载荷过长。")) }
         var output = Data(base)
         output.append(payload)
         for value in [size, CRC32.checksum(payload)] {

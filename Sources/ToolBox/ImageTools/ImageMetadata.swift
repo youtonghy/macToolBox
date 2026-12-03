@@ -8,7 +8,7 @@ enum ImageMetadata {
         let result: CGMutableImageMetadata
         if let metadata {
             guard let copy = CGImageMetadataCreateMutableCopy(metadata) else {
-                throw ImagePipeline.PipelineError.encodeFailed("无法复制元数据。")
+                throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法复制元数据。"))
             }
             result = copy
         } else {
@@ -21,12 +21,12 @@ enum ImageMetadata {
         ]
         for (dictionary, key, value) in values {
             guard CGImageMetadataSetValueMatchingImageProperty(result, dictionary, key, value as CFNumber) else {
-                throw ImagePipeline.PipelineError.encodeFailed("无法更新元数据方向或尺寸。")
+                throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法更新元数据方向或尺寸。"))
             }
         }
         for (path, value) in [("tiff:ImageWidth", image.width), ("tiff:ImageLength", image.height)] {
             guard CGImageMetadataSetValueWithPath(result, nil, path as CFString, value as CFNumber) else {
-                throw ImagePipeline.PipelineError.encodeFailed("无法更新元数据尺寸。")
+                throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法更新元数据尺寸。"))
             }
         }
         return result
@@ -42,17 +42,17 @@ enum ImageMetadata {
                                       bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                                       bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue),
               let carrier = context.makeImage()
-        else { throw ImagePipeline.PipelineError.encodeFailed("无法序列化元数据。") }
+        else { throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法序列化元数据。")) }
         let output = NSMutableData()
         guard let destination = CGImageDestinationCreateWithData(output, "public.jpeg" as CFString, 1, nil) else {
-            throw ImagePipeline.PipelineError.encodeFailed("无法创建 EXIF 编码器。")
+            throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法创建 EXIF 编码器。"))
         }
         var options: [CFString: Any] = [kCGImageDestinationEmbedThumbnail: false]
         options[kCGImagePropertyDPIWidth] = properties[kCGImagePropertyDPIWidth]
         options[kCGImagePropertyDPIHeight] = properties[kCGImagePropertyDPIHeight]
         CGImageDestinationAddImageAndMetadata(destination, carrier, metadata, options as CFDictionary)
         guard CGImageDestinationFinalize(destination) else {
-            throw ImagePipeline.PipelineError.encodeFailed("无法保存 EXIF 元数据。")
+            throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法保存 EXIF 元数据。"))
         }
         // JPEG APP1 Exif payload is a TIFF stream prefixed by Exif\0\0.
         let bytes = output as Data
@@ -70,7 +70,7 @@ enum ImageMetadata {
             }
             cursor += 2 + size
         }
-        guard var exif else { throw ImagePipeline.PipelineError.encodeFailed("无法提取 EXIF 元数据。") }
+        guard var exif else { throw ImagePipeline.PipelineError.encodeFailed(L10n.string("无法提取 EXIF 元数据。")) }
         try updateEXIFDimensions(&exif, width: image.width, height: image.height)
         var chunks = [("EXIF", exif), ("XMP ", xmp)]
         if let colorSpace = image.colorSpace,
@@ -86,7 +86,7 @@ enum ImageMetadata {
         let little = data.prefix(2) == Data([0x49, 0x49])
         func read(_ offset: Int, _ count: Int) throws -> Int {
             guard offset >= 0, offset <= data.count - count else {
-                throw ImagePipeline.PipelineError.encodeFailed("EXIF 偏移无效。")
+                throw ImagePipeline.PipelineError.encodeFailed(L10n.string("EXIF 偏移无效。"))
             }
             return (0..<count).reduce(0) { value, index in
                 value | Int(data[offset + index]) << ((little ? index : count - index - 1) * 8)
@@ -95,7 +95,7 @@ enum ImageMetadata {
         func entries(_ offset: Int) throws -> [Int] {
             let count = try read(offset, 2)
             guard count <= (data.count - offset - 2) / 12 else {
-                throw ImagePipeline.PipelineError.encodeFailed("EXIF 目录无效。")
+                throw ImagePipeline.PipelineError.encodeFailed(L10n.string("EXIF 目录无效。"))
             }
             return (0..<count).map { offset + 2 + $0 * 12 }
         }
@@ -110,7 +110,7 @@ enum ImageMetadata {
             default: break
             }
         }
-        guard let exifOffset else { throw ImagePipeline.PipelineError.encodeFailed("缺少 EXIF 目录。") }
+        guard let exifOffset else { throw ImagePipeline.PipelineError.encodeFailed(L10n.string("缺少 EXIF 目录。")) }
         var found = 0
         for entry in try entries(exifOffset) {
             switch try read(entry, 2) {
@@ -119,7 +119,7 @@ enum ImageMetadata {
             default: break
             }
         }
-        guard found == 2 else { throw ImagePipeline.PipelineError.encodeFailed("缺少 EXIF 尺寸。") }
+        guard found == 2 else { throw ImagePipeline.PipelineError.encodeFailed(L10n.string("缺少 EXIF 尺寸。")) }
         for (entry, value) in replacements {
             for (offset, count, number) in [(entry + 2, 2, 4), (entry + 4, 4, 1), (entry + 8, 4, value)] {
                 for index in 0..<count {

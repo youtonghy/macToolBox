@@ -10,7 +10,7 @@ enum WebPHashMutator {
 
         var description: String {
             switch self {
-            case let .malformed(detail): return "WebP 结构异常：\(detail)"
+            case let .malformed(detail): return String(format: L10n.string("WebP 结构异常：%@"), detail)
             }
         }
     }
@@ -24,7 +24,7 @@ enum WebPHashMutator {
               data.prefix(4) == riff,
               data.subdata(in: 8 ..< 12) == webp
         else {
-            throw Error.malformed("缺少 RIFF/WEBP 头。")
+            throw Error.malformed(L10n.string("缺少 RIFF/WEBP 头。"))
         }
 
         var output = Data()
@@ -39,7 +39,7 @@ enum WebPHashMutator {
             let dataStart = index + 8
             let paddedSize = chunkSize + (chunkSize & 1) // RIFF chunk 按 2 字节对齐
             guard dataStart + paddedSize <= data.endIndex else {
-                throw Error.malformed("chunk 长度越界。")
+                throw Error.malformed(L10n.string("chunk 长度越界。"))
             }
             let chunkData = data[dataStart ..< dataStart + chunkSize]
             let isInjectedJunk = fourcc == junk

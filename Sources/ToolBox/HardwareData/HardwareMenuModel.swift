@@ -142,9 +142,9 @@ final class HardwareMenuModel: ObservableObject {
 
     var cableSectionSubtitle: String {
         if hiddenCableCount > 0 {
-            return "显示 \(visibleCableItems.count)/\(cableItems.count) 条连接中的链路"
+            return String(format: L10n.string("显示 %d/%d 条连接中的链路"), visibleCableItems.count, cableItems.count)
         }
-        return "当前连接中的 PD / 数据 / 显示链路"
+        return L10n.string("当前连接中的 PD / 数据 / 显示链路")
     }
 
     /// Starts both power and cable sampling.
@@ -353,169 +353,169 @@ final class HardwareMenuModel: ObservableObject {
 
         var rows: [CableDetailRow] = []
         if let name = adapter.name, !name.isEmpty {
-            rows.append(.init(label: "名称", value: name))
+            rows.append(.init(label: L10n.string("名称"), value: name))
         }
         if let manufacturer = adapter.manufacturer, !manufacturer.isEmpty {
-            rows.append(.init(label: "厂商", value: manufacturer))
+            rows.append(.init(label: L10n.string("厂商"), value: manufacturer))
         }
         if let model = adapter.model, !model.isEmpty {
-            rows.append(.init(label: "型号", value: model))
+            rows.append(.init(label: L10n.string("型号"), value: model))
         }
         if let description = adapter.description, !description.isEmpty {
-            rows.append(.init(label: "描述", value: description))
+            rows.append(.init(label: L10n.string("描述"), value: description))
         }
         if let watts = adapter.watts {
-            rows.append(.init(label: "功率", value: "\(watts) W"))
+            rows.append(.init(label: L10n.string("功率"), value: "\(watts) W"))
         }
         if let voltageMV = adapter.voltageMV {
-            rows.append(.init(label: "电压", value: voltsText(voltageMV)))
+            rows.append(.init(label: L10n.string("电压"), value: voltsText(voltageMV)))
         }
         if let currentMA = adapter.currentMA {
-            rows.append(.init(label: "电流", value: ampsText(currentMA)))
+            rows.append(.init(label: L10n.string("电流"), value: ampsText(currentMA)))
         }
 
         guard !rows.isEmpty else { return nil }
-        return CableDetailGroup(title: "电源适配器", rows: rows)
+        return CableDetailGroup(title: L10n.string("电源适配器"), rows: rows)
     }
 
     private func makeDetailGroups(for port: CablePortSnapshot) -> [CableDetailGroup] {
         var groups: [CableDetailGroup] = []
 
         var portRows: [CableDetailRow] = [
-            .init(label: "端口", value: port.name)
+            .init(label: L10n.string("端口"), value: port.name)
         ]
         if let type = port.type, !type.isEmpty {
-            portRows.append(.init(label: "类型", value: type))
+            portRows.append(.init(label: L10n.string("类型"), value: type))
         }
         if let portNumber = port.portNumber {
-            portRows.append(.init(label: "编号", value: "#\(portNumber)"))
+            portRows.append(.init(label: L10n.string("编号"), value: "#\(portNumber)"))
         }
         if let connectionActive = port.connectionActive {
-            portRows.append(.init(label: "连接", value: connectionActive ? "已连接" : "未连接"))
+            portRows.append(.init(label: L10n.string("连接"), value: L10n.string(connectionActive ? "已连接" : "未连接")))
         }
-        portRows.append(.init(label: "USB-PD", value: port.pdCapable ? "支持" : "不支持"))
+        portRows.append(.init(label: "USB-PD", value: L10n.string(port.pdCapable ? "支持" : "不支持")))
         if !port.transportsActive.isEmpty {
-            portRows.append(.init(label: "活动传输", value: port.transportsActive.joined(separator: " · ")))
+            portRows.append(.init(label: L10n.string("活动传输"), value: port.transportsActive.joined(separator: " · ")))
         }
         if !port.transportsSupported.isEmpty {
-            portRows.append(.init(label: "支持传输", value: port.transportsSupported.joined(separator: " · ")))
+            portRows.append(.init(label: L10n.string("支持传输"), value: port.transportsSupported.joined(separator: " · ")))
         }
         if !port.transportsProvisioned.isEmpty {
-            portRows.append(.init(label: "已配置传输", value: port.transportsProvisioned.joined(separator: " · ")))
+            portRows.append(.init(label: L10n.string("已配置传输"), value: port.transportsProvisioned.joined(separator: " · ")))
         }
-        groups.append(CableDetailGroup(title: "端口信息", rows: portRows))
+        groups.append(CableDetailGroup(title: L10n.string("端口信息"), rows: portRows))
 
         if let capability = port.cableCapability {
             var rows: [CableDetailRow] = []
             if let protocolText = protocolText(for: port) {
-                rows.append(.init(label: "协议", value: protocolText))
+                rows.append(.init(label: L10n.string("协议"), value: protocolText))
             }
             if let power = cableCapabilityPowerText(capability) {
-                rows.append(.init(label: "线缆功率", value: power))
+                rows.append(.init(label: L10n.string("线缆功率"), value: power))
             }
             if let speed = cableCapabilitySpeedText(capability) {
-                rows.append(.init(label: "线缆速率", value: speed))
+                rows.append(.init(label: L10n.string("线缆速率"), value: speed))
             }
             if let cableType = cableTypeText(capability.cableType) {
-                rows.append(.init(label: "线缆类型", value: cableType))
+                rows.append(.init(label: L10n.string("线缆类型"), value: cableType))
             }
             if let eprCapable = capability.eprCapable {
-                rows.append(.init(label: "EPR", value: eprCapable ? "支持" : "不支持"))
+                rows.append(.init(label: "EPR", value: L10n.string(eprCapable ? "支持" : "不支持")))
             }
             if let vbusThroughCable = capability.vbusThroughCable {
-                rows.append(.init(label: "VBUS 贯通", value: vbusThroughCable ? "是" : "否"))
+                rows.append(.init(label: L10n.string("VBUS 贯通"), value: L10n.string(vbusThroughCable ? "是" : "否")))
             }
             if !capability.warnings.isEmpty {
-                rows.append(.init(label: "警告", value: capability.warnings.joined(separator: " · ")))
+                rows.append(.init(label: L10n.string("警告"), value: capability.warnings.joined(separator: " · ")))
             }
             if !rows.isEmpty {
-                groups.append(CableDetailGroup(title: "线缆规格", rows: rows))
+                groups.append(CableDetailGroup(title: L10n.string("线缆规格"), rows: rows))
             }
         }
 
         if let power = port.powerNegotiation {
             var rows: [CableDetailRow] = []
             if let sourceName = power.sourceName, !sourceName.isEmpty {
-                rows.append(.init(label: "电源源", value: sourceName))
+                rows.append(.init(label: L10n.string("电源源"), value: sourceName))
             }
             if let option = power.winningOption {
-                rows.append(.init(label: "协商 PDO", value: powerOptionText(option)))
+                rows.append(.init(label: L10n.string("协商 PDO"), value: powerOptionText(option)))
             }
             if let negotiated = power.negotiatedWatts {
-                rows.append(.init(label: "协商功率", value: cableWattsText(negotiated)))
+                rows.append(.init(label: L10n.string("协商功率"), value: cableWattsText(negotiated)))
             }
             if let charger = power.chargerWatts {
-                rows.append(.init(label: "适配器功率", value: cableWattsText(charger)))
+                rows.append(.init(label: L10n.string("适配器功率"), value: cableWattsText(charger)))
             }
             if let cableMax = power.cableMaxWatts {
-                rows.append(.init(label: "线缆上限", value: cableWattsText(cableMax)))
+                rows.append(.init(label: L10n.string("线缆上限"), value: cableWattsText(cableMax)))
             }
             if let bottleneck = power.likelyBottleneck {
-                rows.append(.init(label: "瓶颈", value: bottleneckText(bottleneck)))
+                rows.append(.init(label: L10n.string("瓶颈"), value: bottleneckText(bottleneck)))
             }
             if !power.options.isEmpty {
                 let optionsText = power.options
                     .prefix(6)
                     .map(powerOptionText)
                     .joined(separator: " · ")
-                rows.append(.init(label: "可选 PDO", value: optionsText))
+                rows.append(.init(label: L10n.string("可选 PDO"), value: optionsText))
             }
             if !rows.isEmpty {
-                groups.append(CableDetailGroup(title: "供电协商", rows: rows))
+                groups.append(CableDetailGroup(title: L10n.string("供电协商"), rows: rows))
             }
         }
 
         if let data = port.dataTransport, data.active {
             var rows: [CableDetailRow] = []
             if let effective = data.effectiveSpeedGbps {
-                rows.append(.init(label: "有效速率", value: speedText(effective)))
+                rows.append(.init(label: L10n.string("有效速率"), value: speedText(effective)))
             }
             if let advertised = data.cableAdvertisedSpeedGbps {
-                rows.append(.init(label: "线缆宣告", value: speedText(advertised)))
+                rows.append(.init(label: L10n.string("线缆宣告"), value: speedText(advertised)))
             }
             if let controller = data.controllerCableSpeedGbps {
-                rows.append(.init(label: "控制器速率", value: speedText(controller)))
+                rows.append(.init(label: L10n.string("控制器速率"), value: speedText(controller)))
             }
             if let usbDescription = data.usb3Description, !usbDescription.isEmpty {
-                rows.append(.init(label: "USB 描述", value: usbDescription))
+                rows.append(.init(label: L10n.string("USB 描述"), value: usbDescription))
             }
             if let restricted = data.transportRestricted {
-                rows.append(.init(label: "受限", value: restricted ? "是" : "否"))
+                rows.append(.init(label: L10n.string("受限"), value: L10n.string(restricted ? "是" : "否")))
             }
             if !rows.isEmpty {
-                groups.append(CableDetailGroup(title: "数据链路", rows: rows))
+                groups.append(CableDetailGroup(title: L10n.string("数据链路"), rows: rows))
             }
         }
 
         if let display = port.displayTransport, display.active {
             var rows: [CableDetailRow] = [
-                .init(label: "状态", value: "活动")
+                .init(label: L10n.string("状态"), value: L10n.string("活动"))
             ]
             if let lanes = display.laneCount {
-                rows.append(.init(label: "通道", value: "\(lanes) lanes"))
+                rows.append(.init(label: L10n.string("通道"), value: "\(lanes) lanes"))
             }
             if let maxLanes = display.maxLaneCount {
-                rows.append(.init(label: "最大通道", value: "\(maxLanes)"))
+                rows.append(.init(label: L10n.string("最大通道"), value: "\(maxLanes)"))
             }
             if let rate = display.linkRateDescription, !rate.isEmpty {
-                rows.append(.init(label: "链路速率", value: rate))
+                rows.append(.init(label: L10n.string("链路速率"), value: rate))
             }
             if let payload = display.estimatedPayloadGbps {
-                rows.append(.init(label: "估算负载", value: speedText(payload)))
+                rows.append(.init(label: L10n.string("估算负载"), value: speedText(payload)))
             }
             if let role = display.role, !role.isEmpty {
-                rows.append(.init(label: "角色", value: role))
+                rows.append(.init(label: L10n.string("角色"), value: role))
             }
             if let sinks = display.sinkCount {
-                rows.append(.init(label: "Sink 数", value: "\(sinks)"))
+                rows.append(.init(label: L10n.string("Sink 数"), value: "\(sinks)"))
             }
             let monitors = display.monitors.compactMap { monitor in
                 monitor.productName ?? monitor.name
             }
             if !monitors.isEmpty {
-                rows.append(.init(label: "显示器", value: monitors.joined(separator: " · ")))
+                rows.append(.init(label: L10n.string("显示器"), value: monitors.joined(separator: " · ")))
             }
-            groups.append(CableDetailGroup(title: "显示链路", rows: rows))
+            groups.append(CableDetailGroup(title: L10n.string("显示链路"), rows: rows))
         }
 
         if !port.cableIdentities.isEmpty {
@@ -528,13 +528,13 @@ final class HardwareMenuModel: ObservableObject {
                 case .sopDoublePrime: endpoint = "SOP''"
                 }
                 if let vendor = identity.vendorName, !vendor.isEmpty {
-                    rows.append(.init(label: "\(endpoint) 厂商", value: vendor))
+                    rows.append(.init(label: String(format: L10n.string("%@ 厂商"), endpoint), value: vendor))
                 }
                 if let product = identity.productName, !product.isEmpty {
-                    rows.append(.init(label: "\(endpoint) 产品", value: product))
+                    rows.append(.init(label: String(format: L10n.string("%@ 产品"), endpoint), value: product))
                 }
                 if let revision = identity.specRevision, !revision.isEmpty {
-                    rows.append(.init(label: "\(endpoint) 规范", value: revision))
+                    rows.append(.init(label: String(format: L10n.string("%@ 规范"), endpoint), value: revision))
                 }
                 if let vendorID = identity.vendorID {
                     rows.append(.init(label: "\(endpoint) VID", value: String(format: "0x%04X", vendorID)))
@@ -544,7 +544,7 @@ final class HardwareMenuModel: ObservableObject {
                 }
             }
             if !rows.isEmpty {
-                groups.append(CableDetailGroup(title: "线缆身份", rows: rows))
+                groups.append(CableDetailGroup(title: L10n.string("线缆身份"), rows: rows))
             }
         }
 
@@ -554,15 +554,15 @@ final class HardwareMenuModel: ObservableObject {
     private func bottleneckText(_ bottleneck: PowerBottleneck) -> String {
         switch bottleneck {
         case .cable:
-            return "线缆"
+            return L10n.string("线缆")
         case .charger:
-            return "充电器"
+            return L10n.string("充电器")
         case .mac:
-            return "本机"
+            return L10n.string("本机")
         case .none:
-            return "无明显瓶颈"
+            return L10n.string("无明显瓶颈")
         case .unknown:
-            return "未知"
+            return L10n.string("未知")
         }
     }
 
@@ -573,7 +573,7 @@ final class HardwareMenuModel: ObservableObject {
         }
         if let capability = port.cableCapability {
             if let power = cableCapabilityPowerText(capability) {
-                parts.append("支持 \(power)")
+                parts.append(String(format: L10n.string("支持 %@"), power))
             }
             if let speed = cableCapabilitySpeedText(capability) {
                 parts.append(speed)
@@ -584,7 +584,7 @@ final class HardwareMenuModel: ObservableObject {
         }
 
         guard !parts.isEmpty else { return nil }
-        return "规格：" + parts.joined(separator: " · ")
+        return L10n.string("规格：") + parts.joined(separator: " · ")
     }
 
     private func protocolText(for port: CablePortSnapshot) -> String? {
@@ -624,7 +624,7 @@ final class HardwareMenuModel: ObservableObject {
         }
 
         guard !parts.isEmpty else { return nil }
-        return "实际：" + parts.joined(separator: " · ")
+        return L10n.string("实际：") + parts.joined(separator: " · ")
     }
 
     private func cableCapabilityPowerText(_ capability: CableCapabilitySnapshot) -> String? {
@@ -653,11 +653,11 @@ final class HardwareMenuModel: ObservableObject {
     private func cableTypeText(_ type: CableTypeSnapshot?) -> String? {
         switch type {
         case .active:
-            return "主动线"
+            return L10n.string("主动线")
         case .passive:
-            return "被动线"
+            return L10n.string("被动线")
         case .opticallyIsolated:
-            return "光隔离"
+            return L10n.string("光隔离")
         case .unknown, .none:
             return nil
         }
@@ -670,7 +670,7 @@ final class HardwareMenuModel: ObservableObject {
             return "PD \(powerOptionText(option))"
         }
         if let charger = power.chargerWatts {
-            return "适配器 \(cableWattsText(charger))"
+            return String(format: L10n.string("适配器 %@"), cableWattsText(charger))
         }
         return nil
     }
@@ -684,9 +684,9 @@ final class HardwareMenuModel: ObservableObject {
 
         var parts: [String] = []
         if let effective = transport.effectiveSpeedGbps {
-            parts.append("数据 \(speedText(effective))")
+            parts.append(String(format: L10n.string("数据 %@"), speedText(effective)))
         } else if let usbDescription = transport.usb3Description, !usbDescription.isEmpty {
-            parts.append("数据 \(usbDescription)")
+            parts.append(String(format: L10n.string("数据 %@"), usbDescription))
         }
         if let usbDescription = transport.usb3Description,
            !usbDescription.isEmpty,
@@ -694,7 +694,7 @@ final class HardwareMenuModel: ObservableObject {
             parts.append(usbDescription)
         }
         if transport.transportRestricted == true {
-            parts.append("受限")
+            parts.append(L10n.string("受限"))
         }
 
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
@@ -717,7 +717,7 @@ final class HardwareMenuModel: ObservableObject {
         } else if let sinks = display.sinkCount, sinks > 0 {
             parts.append("\(sinks) sinks")
         }
-        return "显示：" + parts.joined(separator: " · ")
+        return L10n.string("显示：") + parts.joined(separator: " · ")
     }
 
     private func cableWattsText(_ watts: Double) -> String {

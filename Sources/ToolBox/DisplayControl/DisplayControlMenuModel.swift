@@ -125,7 +125,7 @@ final class DisplayControlMenuModel: ObservableObject {
     @discardableResult
     func openSystemDisplaySettings() -> Bool {
         let opened = displaySettingsOpener.openDisplaySettings()
-        systemSettingsErrorText = opened ? nil : "无法打开系统显示设置"
+        systemSettingsErrorText = opened ? nil : L10n.string("无法打开系统显示设置")
         return opened
     }
 

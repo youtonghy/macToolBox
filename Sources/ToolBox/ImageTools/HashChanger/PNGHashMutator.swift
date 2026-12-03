@@ -11,7 +11,7 @@ enum PNGHashMutator {
 
         var description: String {
             switch self {
-            case let .malformed(detail): return "PNG 结构异常：\(detail)"
+            case let .malformed(detail): return String(format: L10n.string("PNG 结构异常：%@"), detail)
             }
         }
     }
@@ -21,7 +21,7 @@ enum PNGHashMutator {
 
     static func mutate(_ data: Data, payload: Data) throws -> Data {
         guard data.count > signature.count, data.prefix(signature.count) == signature else {
-            throw Error.malformed("缺少 PNG 签名。")
+            throw Error.malformed(L10n.string("缺少 PNG 签名。"))
         }
 
         var output = Data(data.prefix(signature.count))
@@ -32,7 +32,7 @@ enum PNGHashMutator {
         while index + 8 <= data.endIndex {
             let length = readUInt32BE(data, at: index)
             guard length >= 0, length <= data.endIndex - index - 12 else {
-                throw Error.malformed("块长度越界。")
+                throw Error.malformed(L10n.string("块长度越界。"))
             }
             let typeStart = index + 4
             let dataStart = index + 8
@@ -61,7 +61,7 @@ enum PNGHashMutator {
             index = chunkEnd
             if type == Data("IEND".utf8) { break }
         }
-        guard sawIHDR else { throw Error.malformed("缺少 IHDR 块。") }
+        guard sawIHDR else { throw Error.malformed(L10n.string("缺少 IHDR 块。")) }
         // IEND 之后的尾部数据（正常不存在）原样保留。
         if index < data.endIndex { output.append(contentsOf: data[index...]) }
         return output

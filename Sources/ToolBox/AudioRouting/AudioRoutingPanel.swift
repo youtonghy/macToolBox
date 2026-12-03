@@ -57,13 +57,13 @@ struct AudioRoutingPanel: View {
             )
             .controlSize(.small)
             .frame(width: 22, height: 100)
-            .help("音量 \(row.volumePercent)%（0–300%）")
+            .help(String(format: L10n.string("音量 %d%%（0–300%%）"), row.volumePercent))
 
             Text("\(row.volumePercent)%")
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: 48)
-                .accessibilityLabel("音量 \(row.volumePercent)%")
+                .accessibilityLabel(String(format: L10n.string("音量 %d%%"), row.volumePercent))
 
             Button {
                 service.setVolume(bundleID: row.bundleID, percent: 100)
@@ -73,7 +73,7 @@ struct AudioRoutingPanel: View {
             .buttonStyle(.plain)
             .disabled(row.volumePercent == 100)
             .help(iconHelp(for: row))
-            .accessibilityLabel("\(row.name)，恢复 100%")
+            .accessibilityLabel(String(format: L10n.string("%@，恢复 100%%"), row.name))
             .accessibilityHint(statusDescription(for: row.state))
         }
         .padding(.vertical, 2)
@@ -82,7 +82,7 @@ struct AudioRoutingPanel: View {
             updateRange(for: row.bundleID, volume: volume, currentMaximum: maxPercent)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(row.name)，音量 \(row.volumePercent)%，\(statusDescription(for: row.state))")
+        .accessibilityLabel(String(format: L10n.string("%@，音量 %d%%，%@"), row.name, row.volumePercent, statusDescription(for: row.state)))
     }
 
     private func updateRange(for bundleID: String, volume: Int, currentMaximum: Int) {
@@ -132,7 +132,7 @@ struct AudioRoutingPanel: View {
         .frame(width: 58, height: 78)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(row.name)，音量 \(row.volumePercent)%")
+        .accessibilityLabel(String(format: L10n.string("%@，音量 %d%%"), row.name, row.volumePercent))
         .accessibilityHint("\(iconHelp(for: row))")
     }
 
@@ -170,7 +170,7 @@ struct AudioRoutingPanel: View {
         if row.volumePercent == 100 {
             return "\(row.name)\n\(status)"
         }
-        return "\(row.name)\n点击恢复 100%\n\(status)"
+        return String(format: L10n.string("%@\n点击恢复 100%%\n%@"), row.name, status)
     }
 
     private func isActive(_ state: AudioRouteState) -> Bool {
@@ -190,11 +190,11 @@ struct AudioRoutingPanel: View {
 
     private func statusDescription(for state: AudioRouteState) -> String {
         switch state {
-        case .inactive: "使用原生输出"
-        case .waitingForProcess: "等待应用播放音频"
-        case .starting: "正在启动音频路由"
+        case .inactive: L10n.string("使用原生输出")
+        case .waitingForProcess: L10n.string("等待应用播放音频")
+        case .starting: L10n.string("正在启动音频路由")
         case let .awaitingAudio(message), let .degraded(message), let .failed(message): message
-        case .active: "分应用音频路由已生效"
+        case .active: L10n.string("分应用音频路由已生效")
         }
     }
 }

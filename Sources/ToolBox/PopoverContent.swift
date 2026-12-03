@@ -146,11 +146,11 @@ private struct CableRowView: View {
     private var badgeText: String? {
         switch item.cableType {
         case .active:
-            return "主动线"
+            return L10n.string("主动线")
         case .passive:
-            return "被动线"
+            return L10n.string("被动线")
         case .opticallyIsolated:
-            return "光隔离"
+            return L10n.string("光隔离")
         case .unknown, .none:
             break
         }
@@ -159,13 +159,13 @@ private struct CableRowView: View {
         case .magSafe:
             return "MagSafe"
         case .power:
-            return "供电"
+            return L10n.string("供电")
         case .usbC:
             return "USB-C"
         case .thunderbolt:
             return "TB / USB4"
         case .display:
-            return "显示"
+            return L10n.string("显示")
         case .unknown:
             return nil
         }

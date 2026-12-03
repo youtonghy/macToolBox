@@ -12,7 +12,7 @@ enum AtomicFileReplacer {
 
         var description: String {
             switch self {
-            case let .writeFailed(detail): return "写入失败：\(detail)"
+            case let .writeFailed(detail): return String(format: L10n.string("写入失败：%@"), detail)
             }
         }
     }
@@ -63,7 +63,7 @@ enum AtomicFileReplacer {
         original: URL, data: Data, suffix: String, fileExtension: String
     ) throws -> URL {
         guard !suffix.contains("/"), !suffix.contains("\0") else {
-            throw ReplaceError.writeFailed("文件后缀不能包含路径分隔符。")
+            throw ReplaceError.writeFailed(L10n.string("文件后缀不能包含路径分隔符。"))
         }
         let directory = original.deletingLastPathComponent()
         let temporary = directory.appendingPathComponent(".toolbox-image-\(UUID().uuidString).tmp")

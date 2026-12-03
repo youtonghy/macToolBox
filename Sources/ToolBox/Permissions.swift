@@ -52,9 +52,9 @@ enum Permissions {
 
         var label: String {
             switch self {
-            case .granted: return "已授权"
-            case .denied: return "未授权"
-            case .unknown: return "待确认"
+            case .granted: return L10n.string("已授权")
+            case .denied: return L10n.string("未授权")
+            case .unknown: return L10n.string("待确认")
             }
         }
     }

@@ -74,7 +74,7 @@ struct MenuBarElementSectionView: View {
     // MARK: - 芯片功耗
 
     private var chipPowerSection: some View {
-        MenuPanelSection(title: "芯片功耗") {
+        MenuPanelSection(title: L10n.string("芯片功耗")) {
             HStack(spacing: 10) {
                 PowerChartRepresentable(
                     title: "CPU",
@@ -114,7 +114,7 @@ struct MenuBarElementSectionView: View {
     // MARK: - 应用音频
 
     private var audioSection: some View {
-        MenuPanelSection(title: "应用音频") {
+        MenuPanelSection(title: L10n.string("应用音频")) {
             AudioRoutingPanel(service: audioRouting)
                 .frame(
                     height: MenuPanelLayout.audioContentHeight(
@@ -130,7 +130,7 @@ struct MenuBarElementSectionView: View {
     // MARK: - 线缆状态
 
     private var cableSection: some View {
-        MenuPanelSection(title: "线缆状态") {
+        MenuPanelSection(title: L10n.string("线缆状态")) {
             CableListView(items: hardware.visibleCableItems)
                 .frame(height: hardware.cableListHeight)
         }
@@ -140,10 +140,10 @@ struct MenuBarElementSectionView: View {
 
     private var wifiSection: some View {
         MenuPanelSection(
-            title: "Wi-Fi 信号",
+            title: L10n.string("Wi-Fi 信号"),
             subtitle: wifiSignal.snapshot.state == .connected
                 ? "\(wifiSignal.snapshot.identityText) · \(wifiSignal.snapshot.band.displayText)"
-                : "当前连接"
+                : L10n.string("当前连接")
         ) {
             WiFiSignalPopoverView(model: wifiSignal)
         }
@@ -153,7 +153,7 @@ struct MenuBarElementSectionView: View {
 
     private var displaySection: some View {
         MenuPanelSection(
-            title: "显示器控制",
+            title: L10n.string("显示器控制"),
             subtitle: displayControl.selectedDisplayName
         ) {
             DisplayControlPanel(model: displayControl)
@@ -190,8 +190,8 @@ struct MenuQuickControlsBar: View {
 
             circularControlButton(
                 systemName: "rectangle.inset.filled",
-                title: "擦屏幕",
-                subtitle: "黑屏 60 秒",
+                title: L10n.string("擦屏幕"),
+                subtitle: L10n.string("黑屏 60 秒"),
                 isOn: Binding(
                     get: { state.wipeOn },
                     set: { if isInteractive { state.wipeOn = $0 } }
@@ -201,8 +201,8 @@ struct MenuQuickControlsBar: View {
 
             circularControlButton(
                 systemName: "cup.and.saucer.fill",
-                title: "后台干",
-                subtitle: "阻止系统睡眠",
+                title: L10n.string("后台干"),
+                subtitle: L10n.string("阻止系统睡眠"),
                 isOn: Binding(
                     get: { state.awakeOn },
                     set: { if isInteractive { state.awakeOn = $0 } }
@@ -212,8 +212,8 @@ struct MenuQuickControlsBar: View {
 
             circularControlButton(
                 systemName: "scope",
-                title: "聚焦模式",
-                subtitle: "突出当前使用的显示器",
+                title: L10n.string("聚焦模式"),
+                subtitle: L10n.string("突出当前使用的显示器"),
                 isOn: Binding(
                     get: { focusMode.isEnabled },
                     set: { if isInteractive { focusMode.setEnabled($0) } }
@@ -320,10 +320,10 @@ struct MenuQuickControlsBar: View {
         }
         .buttonStyle(.plain)
         .disabled(!isInteractive)
-        .help("\(title)：\(subtitle)")
+        .help(String(format: L10n.string("%@：%@"), title, subtitle))
         .accessibilityLabel(title)
         .accessibilityHint(subtitle)
-        .accessibilityValue(active ? "已启用" : "已关闭")
+        .accessibilityValue(L10n.string(active ? "已启用" : "已关闭"))
         .accessibilityAddTraits(.isButton)
         .animation(.easeInOut(duration: 0.16), value: active)
     }

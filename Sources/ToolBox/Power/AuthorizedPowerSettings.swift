@@ -180,7 +180,7 @@ struct AuthorizedPowerSettingsSection: View {
     @ObservedObject private var settings = AuthorizedPowerSettings.shared
 
     var body: some View {
-        SettingsSection(title: "功耗采集") {
+        SettingsSection(title: L10n.string("功耗采集")) {
             SettingsInnerCard {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle("授权功耗采集", isOn: Binding(

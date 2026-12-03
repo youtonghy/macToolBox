@@ -394,7 +394,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         controlTransport = nil
         screenWipe.stop()
         if duoEffectCoordinatorLoaded {
-            duoEffectCoordinator.stop(reason: "已停止")
+            duoEffectCoordinator.stop(reason: L10n.string("已停止"))
         }
         screenshotCoordinator.cancel()
         screenshotPreview.close()
@@ -681,7 +681,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         if on {
             duoEffectCoordinator.start()
         } else if duoEffectCoordinatorLoaded {
-            duoEffectCoordinator.stop(reason: "已停止")
+            duoEffectCoordinator.stop(reason: L10n.string("已停止"))
         }
     }
 

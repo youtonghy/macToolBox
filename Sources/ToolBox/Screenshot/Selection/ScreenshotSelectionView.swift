@@ -397,8 +397,8 @@ final class ScreenshotSelectionView: NSView {
 
     private func drawCaptureControls(in context: CGContext) {
         let buttons: [(CGRect, String, String, SelectionCaptureMode)] = [
-            (staticCaptureButtonRect, "camera", "截图", .staticCapture),
-            (scrollCaptureButtonRect, "rectangle.and.arrow.up.right.and.arrow.down.left", "滚动截图", .scrollCapture),
+            (staticCaptureButtonRect, "camera", L10n.string("截图"), .staticCapture),
+            (scrollCaptureButtonRect, "rectangle.and.arrow.up.right.and.arrow.down.left", L10n.string("滚动截图"), .scrollCapture),
         ]
         for (rect, symbol, help, mode) in buttons {
             let path = NSBezierPath(roundedRect: rect, xRadius: 6, yRadius: 6)

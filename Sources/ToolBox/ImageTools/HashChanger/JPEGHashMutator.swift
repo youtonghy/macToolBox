@@ -10,17 +10,17 @@ enum JPEGHashMutator {
 
         var description: String {
             switch self {
-            case let .malformed(detail): return "JPEG 结构异常：\(detail)"
+            case let .malformed(detail): return String(format: L10n.string("JPEG 结构异常：%@"), detail)
             }
         }
     }
 
     static func mutate(_ data: Data, payload: Data) throws -> Data {
         guard data.count >= 4, data[data.startIndex] == 0xFF, data[data.startIndex + 1] == 0xD8 else {
-            throw Error.malformed("缺少 SOI 标记。")
+            throw Error.malformed(L10n.string("缺少 SOI 标记。"))
         }
         guard payload.count <= 65_533 else {
-            throw Error.malformed("注入载荷过长。")
+            throw Error.malformed(L10n.string("注入载荷过长。"))
         }
 
         // 剥离旧的注入 COM 段后原样重组。
@@ -39,7 +39,7 @@ enum JPEGHashMutator {
             guard index + 4 <= data.endIndex else { break }
             let segmentLength = (Int(data[index + 2]) << 8) | Int(data[index + 3])
             guard segmentLength >= 2, index + 2 + segmentLength <= data.endIndex else {
-                throw Error.malformed("段长度越界。")
+                throw Error.malformed(L10n.string("段长度越界。"))
             }
             let segmentEnd = index + 2 + segmentLength
             let isInjectedComment = marker == 0xFE

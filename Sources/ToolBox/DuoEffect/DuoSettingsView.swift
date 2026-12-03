@@ -29,7 +29,7 @@ struct DuoSettingsView: View {
     }
 
     private var effectSection: some View {
-        SettingsSection(title: "Duo 屏幕效果", subtitle: model.statusText) {
+        SettingsSection(title: L10n.string("Duo 屏幕效果"), subtitle: model.statusText) {
             VStack(spacing: 8) {
                 SettingsInnerCard {
                     HStack(spacing: 12) {
@@ -90,8 +90,8 @@ struct DuoSettingsView: View {
 
     private var endpointSection: some View {
         SettingsSection(
-            title: "展开终点",
-            subtitle: "效果从 0° 起算，到展开终点恢复清晰 · 当前 \(Int(model.openAngle.rounded()))°"
+            title: L10n.string("展开终点"),
+            subtitle: String(format: L10n.string("效果从 0° 起算，到展开终点恢复清晰 · 当前 %d°"), Int(model.openAngle.rounded()))
         ) {
             SettingsInnerCard {
                 HStack(spacing: 12) {
@@ -122,7 +122,7 @@ struct DuoSettingsView: View {
     private var permissionSection: some View {
         let granted = permissions.snapshot.screenCaptureTrusted
 
-        return SettingsSection(title: "权限") {
+        return SettingsSection(title: L10n.string("权限")) {
             SettingsInnerCard {
                 HStack(spacing: 12) {
                     SettingsIconBadge(
@@ -141,7 +141,7 @@ struct DuoSettingsView: View {
 
                     Spacer(minLength: 12)
 
-                    Text(granted ? "已授权" : "未授权")
+                    Text(L10n.string(granted ? "已授权" : "未授权"))
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(granted ? Color.green : Color.orange)
 
@@ -158,7 +158,7 @@ struct DuoSettingsView: View {
     }
 
     private var parametersSection: some View {
-        SettingsSection(title: "效果参数") {
+        SettingsSection(title: L10n.string("效果参数")) {
             VStack(spacing: 8) {
                 SettingsInnerCard {
                     VStack(alignment: .leading, spacing: 10) {
