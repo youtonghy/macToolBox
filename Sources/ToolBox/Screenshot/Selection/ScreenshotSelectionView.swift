@@ -75,25 +75,39 @@ final class MagnifierView: NSView {
             x: (magnifiedPoint.x - displayFrame.minX) * xScale,
             y: (displayFrame.maxY - magnifiedPoint.y) * yScale
         )
-        var sourceRect = CGRect(
+        // Source window in image pixels (top-left origin, as CGImage.cropping expects).
+        let sourceRect = CGRect(
             x: pixelCenter.x - pixelRadius,
             y: pixelCenter.y - pixelRadius,
             width: pixelRadius * 2,
             height: pixelRadius * 2
         )
-        // Clamp to image bounds to prevent nil from cropping() near edges
-        sourceRect = sourceRect.intersection(CGRect(origin: .zero, size: CGSize(width: sourceImage.width, height: sourceImage.height)))
+        // Clamp to image bounds to prevent nil from cropping() near edges;
+        // cropping() also rounds outward to whole pixels.
+        let cropRect = sourceRect
+            .intersection(CGRect(origin: .zero, size: CGSize(width: sourceImage.width, height: sourceImage.height)))
+            .integral
 
         NSColor.windowBackgroundColor.setFill()
         context.fill(bounds)
 
-        // Draw magnified image
-        if let crop = sourceImage.cropping(to: sourceRect) {
+        // Draw magnified image. CGContext.draw renders a CGImage upright in this
+        // unflipped view (as the overlay itself does), so no extra flip. Map the
+        // crop to its share of the window instead of stretching it to fill, so
+        // the area past a screen edge stays empty rather than distorted.
+        if !cropRect.isEmpty, let crop = sourceImage.cropping(to: cropRect) {
+            let scaleX = bounds.width / sourceRect.width
+            let scaleY = bounds.height / sourceRect.height
+            let destination = CGRect(
+                x: (cropRect.minX - sourceRect.minX) * scaleX,
+                y: bounds.height - (cropRect.maxY - sourceRect.minY) * scaleY,
+                width: cropRect.width * scaleX,
+                height: cropRect.height * scaleY
+            )
             context.saveGState()
-            context.translateBy(x: 0, y: bounds.height)
-            context.scaleBy(x: 1, y: -1)
+            context.clip(to: bounds)
             context.interpolationQuality = .none
-            context.draw(crop, in: bounds)
+            context.draw(crop, in: destination)
             context.restoreGState()
         }
 
@@ -163,9 +177,6 @@ final class ScreenshotSelectionView: NSView {
     private var adjustmentUndoRecorded = false
     private var shiftPressed = false
     private var hierarchyScrollAccumulator: CGFloat = 0
-    /// Tracks the last hovered candidate key to avoid redundant full-screen redraws
-    /// when the hover state hasn't actually changed.
-    private var previousHoveredCandidateKey: String?
 
     private let handleSize: CGFloat = 8
     private let infoBarHeight: CGFloat = 36
@@ -201,10 +212,60 @@ final class ScreenshotSelectionView: NSView {
 
     override var acceptsFirstResponder: Bool { true }
 
-    func update(state: SelectionSessionState) {
-        previousHoveredCandidateKey = state.hoveredCandidate?.candidateKey
-        self.state = state
-        needsDisplay = true
+    /// The coordinator pushes state on every hover resolution, to every
+    /// display's view. Skip unchanged states and, when only the hovered
+    /// candidate moved, repaint just the old and new highlight instead of the
+    /// whole frozen display image.
+    func update(state newState: SelectionSessionState) {
+        guard newState != state else { return }
+        let invalidation = Self.invalidation(
+            from: state,
+            to: newState,
+            displayFrame: displayFrame,
+            bounds: bounds
+        )
+        state = newState
+        switch invalidation {
+        case .full:
+            needsDisplay = true
+        case .rect(let rect):
+            setNeedsDisplay(rect)
+        case .none:
+            break
+        }
+    }
+
+    enum Invalidation: Equatable {
+        case none
+        case rect(CGRect)
+        case full
+    }
+
+    /// Area of this display's view that must be repainted for a state change.
+    static func invalidation(
+        from old: SelectionSessionState,
+        to new: SelectionSessionState,
+        displayFrame: CGRect,
+        bounds: CGRect
+    ) -> Invalidation {
+        var hoverOnly = old
+        hoverOnly.hoveredCandidate = new.hoveredCandidate
+        guard hoverOnly == new else { return .full }
+
+        // The border is a 1 pt stroke inside the rect; pad for antialiasing.
+        let dirty = [old.hoveredCandidate, new.hoveredCandidate]
+            .compactMap { $0 }
+            .map { candidate -> CGRect in
+                CGRect(
+                    x: candidate.globalRect.minX - displayFrame.minX,
+                    y: candidate.globalRect.minY - displayFrame.minY,
+                    width: candidate.globalRect.width,
+                    height: candidate.globalRect.height
+                ).insetBy(dx: -2, dy: -2)
+            }
+            .reduce(CGRect.null) { $0.union($1) }
+            .intersection(bounds)
+        return dirty.isNull || dirty.isEmpty ? .none : .rect(dirty)
     }
 
     func prepareForRemoval() {
@@ -229,6 +290,9 @@ final class ScreenshotSelectionView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
+        // Hover changes invalidate only the highlight rects; don't resample the
+        // whole display image for them.
+        context.clip(to: dirtyRect)
         context.interpolationQuality = .high
         context.draw(image, in: bounds)
 
@@ -346,11 +410,20 @@ final class ScreenshotSelectionView: NSView {
             (selected ? NSColor.controlAccentColor : NSColor.separatorColor).setStroke()
             path.lineWidth = 1
             path.stroke()
-            if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: help) {
-                image.isTemplate = true
+            if let image = Self.symbolImage(symbol, help: help) {
                 image.draw(in: rect.insetBy(dx: 10, dy: 7))
             }
         }
+    }
+
+    private static var symbolImages: [String: NSImage] = [:]
+
+    private static func symbolImage(_ symbol: String, help: String) -> NSImage? {
+        if let cached = symbolImages[symbol] { return cached }
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: help) else { return nil }
+        image.isTemplate = true
+        symbolImages[symbol] = image
+        return image
     }
 
     // MARK: - Handle Detection
@@ -407,8 +480,9 @@ final class ScreenshotSelectionView: NSView {
         window.isReleasedWhenClosed = false
         window.contentView = magnifier
         window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        window.orderFront(nil)
         magnifierWindow = window
+        updateMagnifierPosition(at: screenPoint)
+        window.orderFront(nil)
     }
 
     private func updateMagnifierPosition(at screenPoint: CGPoint) {
@@ -416,8 +490,8 @@ final class ScreenshotSelectionView: NSView {
         let size = window.frame.size
         var x = screenPoint.x + 20
         var y = screenPoint.y - size.height
-        // Keep within screen bounds
-        if let screen = NSScreen.main {
+        // Keep within the bounds of the display this overlay covers.
+        if let screen = self.window?.screen ?? NSScreen.main {
             let screenFrame = screen.visibleFrame
             if x + size.width > screenFrame.maxX { x = screenPoint.x - size.width - 20 }
             if y < screenFrame.minY { y = screenPoint.y + 20 }
@@ -449,10 +523,9 @@ final class ScreenshotSelectionView: NSView {
                 hideMagnifier()
             }
         }
-        // Must redraw unconditionally: the hover resolution is async and may
-        // resolve to nil (no AX permission, no window hit), in which case
-        // update(state:) never fires and stale pixels would remain on screen.
-        needsDisplay = true
+        // No redraw here: this view's pixels depend only on `state` and the
+        // drag points, not on the pointer position (the magnifier is its own
+        // window). Hover results arrive through update(state:).
     }
 
     override func mouseEntered(with event: NSEvent) {

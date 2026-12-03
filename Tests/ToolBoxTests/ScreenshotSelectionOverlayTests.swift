@@ -365,6 +365,97 @@ final class ScreenshotSelectionOverlayTests: XCTestCase {
         XCTAssertTrue(actions.isEmpty)
     }
 
+    func testMagnifierKeepsTopToBottomOrientation() throws {
+        let magnifier = MagnifierView(
+            sourceImage: try verticallySplitImage(width: 100, height: 100),
+            magnifiedPoint: CGPoint(x: 50, y: 50),
+            displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100)
+        )
+
+        let rendered = try render(magnifier)
+
+        // Sample away from the centre crosshair: red (top half of the source)
+        // must stay on top, blue below.
+        let top = try pixel(in: rendered, xFraction: 0.2, yFractionFromTop: 0.2)
+        let bottom = try pixel(in: rendered, xFraction: 0.2, yFractionFromTop: 0.8)
+        XCTAssertGreaterThan(top[0], 150)
+        XCTAssertLessThan(top[2], 100)
+        XCTAssertLessThan(bottom[0], 100)
+        XCTAssertGreaterThan(bottom[2], 150)
+    }
+
+    func testUpdatingWithUnchangedStateDoesNotInvalidate() throws {
+        var state = SelectionSessionState.empty
+        state.hoveredCandidate = candidate(rect: CGRect(x: 60, y: 60, width: 30, height: 30))
+        let view = selectionView(image: try solidImage(width: 100, height: 100, green: 255), state: state)
+        let window = host(view)
+        defer { window.close() }
+        XCTAssertEqual(view.layer?.needsDisplay(), false)
+
+        view.update(state: state)
+
+        XCTAssertEqual(view.layer?.needsDisplay(), false)
+    }
+
+    func testMouseMoveDoesNotInvalidateOverlay() throws {
+        let existingWindowNumbers = Set(NSApp.windows.map(\.windowNumber))
+        let view = selectionView(image: try solidImage(width: 100, height: 100, green: 255))
+        let window = host(view)
+        defer { window.close() }
+        XCTAssertEqual(view.layer?.needsDisplay(), false)
+
+        view.mouseMoved(with: try mouseEvent(type: .mouseMoved, point: CGPoint(x: 50, y: 50)))
+        NSApp.windows
+            .filter { !existingWindowNumbers.contains($0.windowNumber) && $0.contentView is MagnifierView }
+            .forEach { $0.close() }
+
+        XCTAssertEqual(view.layer?.needsDisplay(), false)
+    }
+
+    func testHoverOnlyChangeInvalidatesOldAndNewHighlightOnly() {
+        var old = SelectionSessionState.empty
+        old.hoveredCandidate = candidate(rect: CGRect(x: 110, y: 110, width: 20, height: 20))
+        var new = old
+        new.hoveredCandidate = candidate(rect: CGRect(x: 150, y: 140, width: 30, height: 30))
+
+        let invalidation = ScreenshotSelectionView.invalidation(
+            from: old,
+            to: new,
+            displayFrame: CGRect(x: 100, y: 100, width: 100, height: 100),
+            bounds: CGRect(x: 0, y: 0, width: 100, height: 100)
+        )
+
+        XCTAssertEqual(invalidation, .rect(CGRect(x: 8, y: 8, width: 74, height: 64)))
+    }
+
+    func testHoverOnOtherDisplayDoesNotInvalidate() {
+        var new = SelectionSessionState.empty
+        new.hoveredCandidate = candidate(rect: CGRect(x: 300, y: 300, width: 20, height: 20))
+
+        let invalidation = ScreenshotSelectionView.invalidation(
+            from: .empty,
+            to: new,
+            displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100),
+            bounds: CGRect(x: 0, y: 0, width: 100, height: 100)
+        )
+
+        XCTAssertEqual(invalidation, ScreenshotSelectionView.Invalidation.none)
+    }
+
+    func testSelectionChangeInvalidatesWholeView() throws {
+        var new = SelectionSessionState.empty
+        try SelectionReducer.reduce(state: &new, action: .manualDrag(CGRect(x: 25, y: 25, width: 50, height: 50)))
+
+        let invalidation = ScreenshotSelectionView.invalidation(
+            from: .empty,
+            to: new,
+            displayFrame: CGRect(x: 0, y: 0, width: 100, height: 100),
+            bounds: CGRect(x: 0, y: 0, width: 100, height: 100)
+        )
+
+        XCTAssertEqual(invalidation, .full)
+    }
+
     private func frame(id: CGDirectDisplayID, x: CGFloat) throws -> DisplayCaptureFrame {
         guard let context = CGContext(
             data: nil,
@@ -487,6 +578,23 @@ final class ScreenshotSelectionOverlayTests: XCTestCase {
             hierarchyIndex: 0,
             globalRect: rect
         )
+    }
+
+    /// Hosts the view in an offscreen window and flushes pending display so the
+    /// backing layer's `needsDisplay()` reflects only invalidations made
+    /// afterwards. (The view is layer-backed, so `NSView.needsDisplay` itself
+    /// always reads false.)
+    private func host(_ view: NSView) -> NSWindow {
+        let window = NSWindow(
+            contentRect: view.frame,
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = view
+        view.displayIfNeeded()
+        return window
     }
 
     private func render(_ view: NSView) throws -> CGImage {
