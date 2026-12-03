@@ -25,10 +25,12 @@ final class LidAngleSensor: ObservableObject {
     private var lastTime = CACurrentMediaTime()
     private var filteredVelocity = 0.0
     private let noOptions = IOOptionBits(kIOHIDOptionsTypeNone)
+    private var pollInterval = DuoEffectPolicy.sensorPollInterval(idle: false)
 
-    init() {
-        discoverDevice()
-    }
+    /// Device discovery is deferred to the first `start()` (Duo enabled or
+    /// its settings tab shown) so launch does not open an HID manager for a
+    /// feature that is off.
+    init() {}
 
     deinit {
         timer?.invalidate()
@@ -62,12 +64,26 @@ final class LidAngleSensor: ObservableObject {
 
         isAvailable = true
         statusText = "此设备支持铰链传感器"
-        let timer = Timer(timeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
+        schedulePolling()
+        poll()
+    }
+
+    /// Changes the HID polling cadence; the Duo coordinator slows it down
+    /// while the lid is held open and the overlay is hidden.
+    func setPollInterval(_ interval: TimeInterval) {
+        guard interval != pollInterval else { return }
+        pollInterval = interval
+        if timer != nil { schedulePolling() }
+    }
+
+    private func schedulePolling() {
+        timer?.invalidate()
+        let timer = Timer(timeInterval: pollInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.poll() }
         }
+        timer.tolerance = pollInterval * 0.1
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
-        poll()
     }
 
     func stop() {

@@ -113,4 +113,27 @@ final class LidAngleSensorDecodeTests: XCTestCase {
         // 36001 hundredths -> 360.01 degrees, still out of range.
         XCTAssertNil(LidAngleSensor.decodeAngle(report: [1, 0xA1, 0x8C], reportLength: 3))
     }
+
+    func testIdleOnlyWhenLidRestsOpenPastEndpointWithOverlayHidden() {
+        func idle(angle: Double = 120, velocity: Double = 0, preview: Bool = false, visible: Bool = false) -> Bool {
+            let remaining = DuoEffectPolicy.remaining(angle: angle, velocity: velocity, endpoint: 110, preview: preview)
+            return DuoEffectPolicy.isIdle(
+                angle: angle, velocity: velocity, endpoint: 110,
+                remaining: remaining, preview: preview, overlayVisible: visible
+            )
+        }
+        XCTAssertTrue(idle())
+        XCTAssertTrue(idle(angle: 115))
+        XCTAssertFalse(idle(angle: 112), "within the margin above the endpoint")
+        XCTAssertFalse(idle(angle: 100), "effect partially visible")
+        XCTAssertFalse(idle(velocity: -10), "lid is moving")
+        XCTAssertFalse(idle(preview: true))
+        XCTAssertFalse(idle(visible: true))
+        XCTAssertFalse(idle(angle: .nan))
+    }
+
+    func testIdleCadenceIsSlowerThanActive() {
+        XCTAssertGreaterThan(DuoEffectPolicy.updateInterval(idle: true), DuoEffectPolicy.updateInterval(idle: false))
+        XCTAssertGreaterThan(DuoEffectPolicy.sensorPollInterval(idle: true), DuoEffectPolicy.sensorPollInterval(idle: false))
+    }
 }
