@@ -40,6 +40,17 @@ final class OCRModelStore: @unchecked Sendable {
     private let fileManager: FileManager
     private let lock = NSLock()
     private var leaseCounts: [String: Int] = [:]
+    /// File identity at the time its SHA-256 last matched the manifest, keyed
+    /// by absolute path. `state(for:)` runs several times per OCR request and
+    /// from Settings; re-hashing multi-GB models each time cost seconds.
+    private var verifiedFiles: [String: VerifiedFileIdentity] = [:]
+
+    private struct VerifiedFileIdentity: Equatable {
+        let sha256: String
+        let byteCount: Int64
+        let modificationDate: Date?
+        let fileNumber: Int?
+    }
 
     init(rootDirectory: URL, fileManager: FileManager = .default) {
         self.rootDirectory = rootDirectory.standardizedFileURL
@@ -106,7 +117,15 @@ final class OCRModelStore: @unchecked Sendable {
             throw OCRModelStoreError.corruptModel
         }
         try fileManager.moveItem(at: staging, to: destination)
+        forgetVerifiedFiles(under: staging)
         return destination
+    }
+
+    private func forgetVerifiedFiles(under directory: URL) {
+        let prefix = directory.standardizedFileURL.path + "/"
+        lock.lock()
+        verifiedFiles = verifiedFiles.filter { !$0.key.hasPrefix(prefix) }
+        lock.unlock()
     }
 
     func acquireLease(for manifest: OCRModelManifest) throws -> OCRModelLease {
@@ -140,6 +159,7 @@ final class OCRModelStore: @unchecked Sendable {
         if fileManager.fileExists(atPath: directory.path) {
             try fileManager.removeItem(at: directory)
         }
+        forgetVerifiedFiles(under: directory)
         let parent = directory.deletingLastPathComponent()
         if (try? fileManager.contentsOfDirectory(atPath: parent.path).isEmpty) == true {
             try? fileManager.removeItem(at: parent)
@@ -202,9 +222,28 @@ final class OCRModelStore: @unchecked Sendable {
             guard (attributes[.size] as? NSNumber)?.int64Value == file.byteCount else {
                 throw OCRModelStoreError.lengthMismatch
             }
+            // Skip re-hashing a file whose size, modification date and inode
+            // are unchanged since it last matched this hash.
+            let identity = VerifiedFileIdentity(
+                sha256: file.sha256,
+                byteCount: file.byteCount,
+                modificationDate: attributes[.modificationDate] as? Date,
+                fileNumber: (attributes[.systemFileNumber] as? NSNumber)?.intValue
+            )
+            let path = url.standardizedFileURL.path
+            lock.lock()
+            let alreadyVerified = verifiedFiles[path] == identity
+            lock.unlock()
+            if alreadyVerified { continue }
             guard try Self.sha256(of: url) == file.sha256 else {
+                lock.lock()
+                verifiedFiles.removeValue(forKey: path)
+                lock.unlock()
                 throw OCRModelStoreError.hashMismatch
             }
+            lock.lock()
+            verifiedFiles[path] = identity
+            lock.unlock()
         }
     }
 

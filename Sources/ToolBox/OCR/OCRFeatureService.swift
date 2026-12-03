@@ -83,16 +83,27 @@ actor OCRFeatureService: OCRFeatureServing {
 
     private struct EngineEntry {
         let key: EngineKey
-        let engine: LocalPaddleOCREngine
+        let engine: any PaddleTextRecognizing
         let lease: OCRModelLease
     }
+
+    typealias EngineFactory = @Sendable (URL, OCRExecutionProvider) throws -> any PaddleTextRecognizing
+
+    /// How long a loaded PP-OCR engine (ONNX sessions plus a model lease,
+    /// tens to hundreds of MB) stays resident after its last request.
+    static let defaultEngineIdleTimeout: Duration = .seconds(120)
 
     private let catalogLoader: OCRModelCatalogLoader
     private let catalogOverride: OCRModelCatalog?
     private let store: OCRModelStore
     private let downloadManager: OCRModelDownloadManager
     private let worker: OCRWorkerRunning?
+    private let engineFactory: EngineFactory
+    private let engineIdleTimeout: Duration
     private var activeEngine: EngineEntry?
+    private var engineReleaseTask: Task<Void, Never>?
+    private var recognitionsInFlight = 0
+    private let memoryPressureSource: DispatchSourceMemoryPressure
 
     init(
         rootDirectory: URL = OCRFeatureService.defaultModelRootDirectory,
@@ -100,7 +111,11 @@ actor OCRFeatureService: OCRFeatureServing {
         catalogOverride: OCRModelCatalog? = nil,
         downloader: OCRModelFileDownloading = URLSessionOCRModelFileDownloader(),
         worker: OCRWorkerRunning? = nil,
-        workerLocator: OCRWorkerExecutableLocator = OCRWorkerExecutableLocator()
+        workerLocator: OCRWorkerExecutableLocator = OCRWorkerExecutableLocator(),
+        engineIdleTimeout: Duration = OCRFeatureService.defaultEngineIdleTimeout,
+        engineFactory: @escaping EngineFactory = { directory, provider in
+            try LocalPaddleOCREngine(modelDirectory: directory, provider: provider)
+        }
     ) {
         self.catalogLoader = catalogLoader
         self.catalogOverride = catalogOverride
@@ -108,6 +123,46 @@ actor OCRFeatureService: OCRFeatureServing {
         try? store.removeAbandonedStagingDirectories(maximumAge: 60 * 60)
         downloadManager = OCRModelDownloadManager(store: store, downloader: downloader)
         self.worker = worker ?? (try? OCRWorkerRunning(locator: workerLocator))
+        self.engineIdleTimeout = engineIdleTimeout
+        self.engineFactory = engineFactory
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical])
+        memoryPressureSource = source
+        source.setEventHandler { [weak self] in
+            Task { await self?.releaseEngine() }
+        }
+        source.resume()
+    }
+
+    deinit {
+        memoryPressureSource.cancel()
+        engineReleaseTask?.cancel()
+    }
+
+    /// Drops the cached engine. A request already using it keeps its own
+    /// reference, so this only affects the next request.
+    func releaseEngine() {
+        engineReleaseTask?.cancel()
+        engineReleaseTask = nil
+        activeEngine = nil
+    }
+
+    var hasResidentEngine: Bool { activeEngine != nil }
+
+    private func scheduleIdleEngineRelease() {
+        engineReleaseTask?.cancel()
+        guard recognitionsInFlight == 0, activeEngine != nil else { return }
+        let timeout = engineIdleTimeout
+        engineReleaseTask = Task { [weak self] in
+            try? await Task.sleep(for: timeout)
+            guard !Task.isCancelled else { return }
+            await self?.releaseIdleEngine()
+        }
+    }
+
+    private func releaseIdleEngine() {
+        guard recognitionsInFlight == 0 else { return }
+        activeEngine = nil
+        engineReleaseTask = nil
     }
 
     func availableSelections() async throws -> [OCRModelSelection] {
@@ -203,15 +258,18 @@ actor OCRFeatureService: OCRFeatureServing {
                 provider: settings.executionProvider,
                 version: manifest.version
             )
+            engineReleaseTask?.cancel()
+            recognitionsInFlight += 1
+            defer {
+                recognitionsInFlight -= 1
+                scheduleIdleEngineRelease()
+            }
             let entry: EngineEntry
             if let activeEngine, activeEngine.key == key {
                 entry = activeEngine
             } else {
                 let lease = try store.acquireLease(for: manifest)
-                let created = try LocalPaddleOCREngine(
-                    modelDirectory: lease.directory,
-                    provider: settings.executionProvider
-                )
+                let created = try engineFactory(lease.directory, settings.executionProvider)
                 entry = EngineEntry(key: key, engine: created, lease: lease)
                 activeEngine = entry
             }
