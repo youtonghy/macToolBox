@@ -101,6 +101,16 @@ actor OCRWorkerRunning {
         process.standardInput = input
         process.standardOutput = output
         process.standardError = error
+        // Observe exit through terminationHandler rather than a blocking
+        // waitUntilExit(): the latter could miss an exit that raced with it
+        // and never return, and since the task group below must await every
+        // child, that also defeated the timeout. The stream buffers the
+        // status if the worker exits before anyone awaits it.
+        let (exitStatuses, exitContinuation) = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        process.terminationHandler = { finished in
+            exitContinuation.yield(finished.terminationStatus)
+            exitContinuation.finish()
+        }
         activeProcess = process
         defer {
             activeProcess = nil
@@ -126,9 +136,12 @@ actor OCRWorkerRunning {
         let stderrTask = Task.detached(priority: .utility) {
             try Self.readLimited(error.fileHandleForReading)
         }
-        let terminationTask = Task.detached(priority: .utility) {
-            process.waitUntilExit()
-            return process.terminationStatus
+        let terminationTask = Task.detached(priority: .utility) { () -> Int32 in
+            for await status in exitStatuses {
+                return status
+            }
+            // Cancelled (e.g. after a timeout) before the worker exited.
+            return -1
         }
 
         do {
@@ -150,10 +163,15 @@ actor OCRWorkerRunning {
                     try? error.fileHandleForReading.close()
                     throw OCRWorkerClientError.timedOut
                 }
+                defer {
+                    // Unblock the exit waiter so the group can finish even if
+                    // the worker never reports an exit.
+                    terminationTask.cancel()
+                    group.cancelAll()
+                }
                 guard let first = try await group.next() else {
                     throw OCRWorkerClientError.missingResult
                 }
-                group.cancelAll()
                 return first
             }
             return try parse(
