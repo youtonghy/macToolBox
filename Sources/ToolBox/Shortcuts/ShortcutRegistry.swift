@@ -135,6 +135,16 @@ final class ShortcutRegistry {
     private var nextTemporaryID: UInt32 = 0x8000_0000
     private var mediaKeyRoutingRequested = false
 
+    /// Enabled actions whose hotkey the system refused (usually because another
+    /// app already owns the combination). The remaining shortcuts stay active.
+    private(set) var failedRegistrations: Set<ShortcutActionID> = [] {
+        didSet {
+            guard failedRegistrations != oldValue else { return }
+            onRegistrationFailuresChange?(failedRegistrations)
+        }
+    }
+    var onRegistrationFailuresChange: ((Set<ShortcutActionID>) -> Void)?
+
     var onAction: ((ShortcutActionID) -> Void)?
     var onRoutedAction: ((ShortcutAction) -> Bool)?
 
@@ -175,15 +185,26 @@ final class ShortcutRegistry {
         retainedCallbackContext = retainedContext
 
         do {
+            // One refused combination must not take every other shortcut (in
+            // particular the protected screen-wipe exit) down with it.
+            var failed: Set<ShortcutActionID> = []
             for rule in rules where rule.isEnabled {
-                let registration = try register(
-                    action: rule.id,
-                    binding: rule.binding,
-                    carbonID: rule.id.carbonID
-                )
-                registrations[rule.id] = registration
-                idToAction[registration.carbonID] = rule.id
+                do {
+                    let registration = try register(
+                        action: rule.id,
+                        binding: rule.binding,
+                        carbonID: rule.id.carbonID
+                    )
+                    registrations[rule.id] = registration
+                    idToAction[registration.carbonID] = rule.id
+                } catch ShortcutRegistryError.registrationFailed(let status) {
+                    failed.insert(rule.id)
+                    logger.error(
+                        "Failed to register shortcut \(rule.id.rawValue, privacy: .public): \(status)"
+                    )
+                }
             }
+            failedRegistrations = failed
             configuredRules = Self.ruleMap(rules)
             isStarted = true
             mediaKeyBackend.onEvent = { [weak self] event in
@@ -208,6 +229,7 @@ final class ShortcutRegistry {
     }
 
     private func cleanup() -> OSStatus? {
+        failedRegistrations = []
         stopMediaKeyRoute(clearRequest: true)
         permissions.stop()
         isStarted = false
@@ -264,6 +286,7 @@ final class ShortcutRegistry {
         try validate(rules: proposed)
         try applyValidated(rule: rule)
         configuredRules[rule.id] = rule
+        failedRegistrations.remove(rule.id)
     }
 
     func apply(rules: [ShortcutRule]) throws {
@@ -281,6 +304,7 @@ final class ShortcutRegistry {
            let rule = proposedRules[action] {
             try applyValidated(rule: rule)
             configuredRules = proposedRules
+            failedRegistrations.remove(action)
             return
         }
 
@@ -362,6 +386,7 @@ final class ShortcutRegistry {
                 idToAction[registration.carbonID] = rule.id
             }
             configuredRules = proposedRules
+            failedRegistrations = []
         } catch {
             if let cleanupStatus = unregisterCurrentRegistrations() {
                 configuredRules = previousRules

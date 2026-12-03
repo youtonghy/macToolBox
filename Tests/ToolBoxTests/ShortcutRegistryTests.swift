@@ -434,44 +434,72 @@ final class ShortcutRegistryTests: XCTestCase {
         XCTAssertEqual(recorder.activeRegistrationCount, 4)
     }
 
-    func testPartialStartFailureRollsBackAndCanBeRetried() throws {
+    func testRefusedShortcutAtStartKeepsTheOthersRegistered() throws {
         let recorder = ShortcutCarbonSystemRecorder()
         let registry = ShortcutRegistry(system: recorder.system)
-        recorder.registerStatusQueue = [noErr, OSStatus(eventHotKeyExistsErr)]
-
-        XCTAssertThrowsError(try registry.start(rules: ShortcutRule.defaults))
-        XCTAssertEqual(recorder.activeRegistrationCount, 0)
-        XCTAssertEqual(recorder.removeHandlerCalls, 1)
+        var reported: [Set<ShortcutActionID>] = []
+        registry.onRegistrationFailuresChange = { reported.append($0) }
+        var actions: [ShortcutActionID] = []
+        registry.onAction = { actions.append($0) }
+        // The first default (capture) is owned by another app.
+        recorder.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
 
         try registry.start(rules: ShortcutRule.defaults)
-        XCTAssertEqual(recorder.activeRegistrationCount, 4)
-        XCTAssertEqual(recorder.installHandlerCalls, 2)
-    }
 
-    func testPartialStartRollbackFailureRequiresCleanupBeforeRestart() throws {
-        let recorder = ShortcutCarbonSystemRecorder()
-        let registry = ShortcutRegistry(system: recorder.system)
-        recorder.registerStatusQueue = [noErr, OSStatus(eventHotKeyExistsErr)]
-        recorder.unregisterStatusQueue = [OSStatus(eventInternalErr)]
-
-        XCTAssertThrowsError(try registry.start(rules: ShortcutRule.defaults)) {
-            XCTAssertEqual(
-                $0 as? ShortcutRegistryError,
-                .rollbackFailed(OSStatus(eventInternalErr))
-            )
-        }
         XCTAssertFalse(registry.isRegistered(.captureRegion))
-        XCTAssertThrowsError(try registry.start(rules: ShortcutRule.defaults)) {
-            XCTAssertEqual($0 as? ShortcutRegistryError, .cleanupRequired)
-        }
-
-        registry.stop()
-        try registry.start(rules: ShortcutRule.defaults)
-        XCTAssertEqual(recorder.activeRegistrationCount, 4)
-        XCTAssertTrue(registry.isRegistered(.captureRegion))
         XCTAssertTrue(registry.isRegistered(.screenWipeExit))
         XCTAssertTrue(registry.isRegistered(.clipboardHistory))
         XCTAssertTrue(registry.isRegistered(.duoEffectToggle))
+        XCTAssertEqual(recorder.activeRegistrationCount, 3)
+        XCTAssertEqual(recorder.removeHandlerCalls, 0)
+        XCTAssertEqual(registry.failedRegistrations, [.captureRegion])
+        XCTAssertEqual(reported, [[.captureRegion]])
+        XCTAssertEqual(recorder.fire(id: ShortcutActionID.screenWipeExit.carbonID), noErr)
+        XCTAssertEqual(actions, [.screenWipeExit])
+    }
+
+    func testRebindingRefusedShortcutRegistersItAndClearsFailure() throws {
+        let recorder = ShortcutCarbonSystemRecorder()
+        let registry = ShortcutRegistry(system: recorder.system)
+        recorder.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
+        try registry.start(rules: ShortcutRule.defaults)
+
+        try registry.apply(rule: .init(
+            id: .captureRegion,
+            binding: .init(keyCode: 1, modifiers: [.command, .option]),
+            isEnabled: true
+        ))
+
+        XCTAssertTrue(registry.isRegistered(.captureRegion))
+        XCTAssertTrue(registry.failedRegistrations.isEmpty)
+        XCTAssertEqual(recorder.activeRegistrationCount, 4)
+    }
+
+    func testDisablingRefusedShortcutClearsFailure() throws {
+        let recorder = ShortcutCarbonSystemRecorder()
+        let registry = ShortcutRegistry(system: recorder.system)
+        recorder.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
+        try registry.start(rules: ShortcutRule.defaults)
+        var rules = ShortcutRule.defaults
+        rules[0].isEnabled = false
+
+        try registry.apply(rules: rules)
+
+        XCTAssertTrue(registry.failedRegistrations.isEmpty)
+        XCTAssertTrue(registry.isRegistered(.screenWipeExit))
+    }
+
+    func testStopClearsRegistrationFailures() throws {
+        let recorder = ShortcutCarbonSystemRecorder()
+        let registry = ShortcutRegistry(system: recorder.system)
+        recorder.registerStatusQueue = [OSStatus(eventHotKeyExistsErr)]
+        try registry.start(rules: ShortcutRule.defaults)
+
+        registry.stop()
+        try registry.start(rules: ShortcutRule.defaults)
+
+        XCTAssertTrue(registry.failedRegistrations.isEmpty)
+        XCTAssertEqual(recorder.activeRegistrationCount, 4)
     }
 
     func testOldUnregistrationFailureKeepsOldBinding() throws {
