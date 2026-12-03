@@ -5,6 +5,76 @@ import XCTest
 final class DisplayControlValueStoreTests: XCTestCase {
     private let displayID: CGDirectDisplayID = 42
 
+    /// Replays the smooth brightness worker's step rule
+    /// (`DisplayControlService.runBrightnessWorker`) against `applyWrite` for
+    /// every start/target pair on a 0...100 display: each ramp must reach its
+    /// target even when the final raw write is skipped as unchanged.
+    func testSmoothRampConvergesForEveryStartAndTarget() throws {
+        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+        for startRaw in 0...100 {
+            for targetRaw in 0...100 {
+                var store = DisplayControlValueStore(brightnessMemory: InMemoryDisplayBrightnessMemory())
+                store.recordObserved(
+                    DisplayControlValue(
+                        kind: .brightness,
+                        timestamp: Date(),
+                        rawCurrent: UInt16(startRaw),
+                        rawMinimum: 0,
+                        rawMaximum: 100,
+                        normalized: Double(startRaw) / 100
+                    ),
+                    for: key
+                )
+                let target = Double(targetRaw) / 100
+                var transient = Double(startRaw) / 100
+                var steps = 0
+                while abs(target - transient) >= 0.0001 {
+                    let next: Double
+                    if abs(target - transient) < 0.01 {
+                        next = target
+                    } else {
+                        let distance = target - transient
+                        let step = distance > 0 ? max(distance / 6, 0.01) : min(distance / 6, -0.01)
+                        next = min(max(transient + step, 0), 1)
+                    }
+                    transient = try store.applyWrite(normalized: next, for: key, force: false) { _ in true }.normalized
+                    steps += 1
+                    guard steps < 200 else {
+                        return XCTFail("ramp \(startRaw) -> \(targetRaw) did not converge")
+                    }
+                }
+                XCTAssertEqual(store.value(for: key).rawCurrent, UInt16(targetRaw))
+            }
+        }
+    }
+
+    func testApplyWriteSkipsUnchangedRawButReportsRequestedValue() throws {
+        var store = DisplayControlValueStore(brightnessMemory: InMemoryDisplayBrightnessMemory())
+        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+        var hardwareWrites: [UInt16] = []
+        _ = try store.applyWrite(normalized: 0.104, for: key, force: false) { raw in
+            hardwareWrites.append(raw)
+            return true
+        }
+        let value = try store.applyWrite(normalized: 0.1, for: key, force: false) { raw in
+            hardwareWrites.append(raw)
+            return true
+        }
+
+        XCTAssertEqual(hardwareWrites, [10])
+        XCTAssertEqual(value.rawCurrent, 10)
+        XCTAssertEqual(value.normalized, 0.1, accuracy: 0.0001)
+    }
+
+    func testApplyWriteFailureThrowsAndKeepsPreviousValue() throws {
+        var store = DisplayControlValueStore(brightnessMemory: InMemoryDisplayBrightnessMemory())
+        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+        _ = try store.applyWrite(normalized: 0.3, for: key, force: false) { _ in true }
+
+        XCTAssertThrowsError(try store.applyWrite(normalized: 0.6, for: key, force: false) { _ in false })
+        XCTAssertEqual(store.value(for: key).rawCurrent, 30)
+    }
+
     func testRememberedBrightnessRestoresAcrossTransientDisplayIDs() throws {
         let memory = InMemoryDisplayBrightnessMemory()
         let identity = DisplayBrightnessMemoryIdentity(
@@ -343,7 +413,7 @@ private final class LockedFlag {
     }
 }
 
-private final class InMemoryDisplayBrightnessMemory: DisplayBrightnessRemembering {
+final class InMemoryDisplayBrightnessMemory: DisplayBrightnessRemembering {
     private var values: [DisplayBrightnessMemoryIdentity: Double] = [:]
 
     func load(for identity: DisplayBrightnessMemoryIdentity) -> Double? {

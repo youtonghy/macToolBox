@@ -99,20 +99,14 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
                 throw DisplayControlError.backendUnavailable(displayID, self.unavailableReasonLocked(displayID: displayID))
             }
             let key = DisplayControlValueKey(displayID: displayID, kind: kind)
-            let rawValue = try self.valueStore.rawValue(for: key, normalized: normalizedValue)
-            let force = options.contains(.force)
-            if self.valueStore.shouldWrite(rawValue, for: key, force: force) {
-                guard transport.write(command: kind.ddcCommand.rawValue, value: rawValue, options: .interactive) else {
-                    throw DisplayControlError.writeFailed(displayID, kind)
-                }
-                self.valueStore.recordSuccessfulWrite(
-                    rawValue,
-                    normalized: normalizedValue,
-                    for: key,
-                    identity: self.brightnessMemoryIdentityLocked(displayID: displayID)
-                )
+            return try self.valueStore.applyWrite(
+                normalized: normalizedValue,
+                for: key,
+                force: options.contains(.force),
+                identity: self.brightnessMemoryIdentityLocked(displayID: displayID)
+            ) { rawValue in
+                transport.write(command: kind.ddcCommand.rawValue, value: rawValue, options: .interactive)
             }
-            return self.valueStore.value(for: key)
         }
     }
 

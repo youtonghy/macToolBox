@@ -91,6 +91,34 @@ struct DisplayControlValueStore {
         return lastSuccessfulRawValues[key] != rawValue
     }
 
+    /// Quantizes `normalized`, performs the hardware write only when the raw
+    /// value changes (or `force` is set), and returns the resulting value.
+    ///
+    /// When the write is skipped because the raw value is unchanged, the
+    /// stored normalized value still moves to the request: both map to the
+    /// same hardware state, and callers that wait for `normalized` to reach
+    /// their target (the smooth brightness worker) would otherwise never
+    /// converge.
+    mutating func applyWrite(
+        normalized: Double,
+        for key: DisplayControlValueKey,
+        force: Bool,
+        identity: @autoclosure () -> DisplayBrightnessMemoryIdentity? = nil,
+        perform: (UInt16) -> Bool
+    ) throws -> DisplayControlValue {
+        let rawValue = try rawValue(for: key, normalized: normalized)
+        if shouldWrite(rawValue, for: key, force: force) {
+            guard perform(rawValue) else {
+                throw DisplayControlError.writeFailed(key.displayID, key.kind)
+            }
+            recordSuccessfulWrite(rawValue, normalized: normalized, for: key, identity: identity())
+        } else if var value = values[key], value.rawCurrent == rawValue {
+            value.normalized = normalized
+            values[key] = value
+        }
+        return value(for: key)
+    }
+
     mutating func recordSuccessfulWrite(
         _ rawValue: UInt16,
         normalized: Double,
