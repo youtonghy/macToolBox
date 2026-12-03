@@ -21,6 +21,11 @@ extension ScreenCaptureProviding {
 @MainActor
 final class ScreenCaptureProvider: ScreenCaptureProviding {
     private let elapsedTimeHandler: (TimeInterval) -> Void
+    /// Long captures call `captureRegion` every ~120 ms for the same display.
+    /// Enumerating every window via `SCShareableContent` each time dominated
+    /// the sample cost, so the per-display filter is reused for a short while.
+    private var cachedRegionFilter: (displayID: CGDirectDisplayID, filter: SCContentFilter, expiresAt: TimeInterval)?
+    static let regionFilterLifetime: TimeInterval = 1.0
 
     init(elapsedTimeHandler: @escaping (TimeInterval) -> Void = { _ in }) {
         self.elapsedTimeHandler = elapsedTimeHandler
@@ -100,15 +105,7 @@ final class ScreenCaptureProvider: ScreenCaptureProviding {
         let startedAt = ProcessInfo.processInfo.systemUptime
         defer { elapsedTimeHandler(ProcessInfo.processInfo.systemUptime - startedAt) }
 
-        let content = try await shareableContent()
-        guard let ownApplication = content.applications.first(where: {
-            $0.processID == ProcessInfo.processInfo.processIdentifier
-        }) else {
-            throw ScreenshotCaptureError.ownApplicationUnavailable
-        }
-        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
-            throw ScreenshotCaptureError.missingDisplayFrame(displayID)
-        }
+        let filter = try await regionFilter(for: displayID)
         guard let screenFrame = Self.screenFrameMap()[displayID] else {
             throw ScreenshotCaptureError.displayGeometryUnavailable(displayID)
         }
@@ -116,11 +113,6 @@ final class ScreenCaptureProvider: ScreenCaptureProviding {
         guard !intersection.isNull, intersection.width > 0, intersection.height > 0 else {
             throw ScreenshotCaptureError.noIntersectingDisplays
         }
-        let filter = SCContentFilter(
-            display: display,
-            excludingApplications: [ownApplication],
-            exceptingWindows: []
-        )
         let pixelSize = Self.pixelSize(
             for: intersection.size,
             pointPixelScale: CGFloat(filter.pointPixelScale)
@@ -164,10 +156,36 @@ final class ScreenCaptureProvider: ScreenCaptureProviding {
         } catch is CancellationError {
             throw CancellationError()
         } catch let error as ScreenshotCaptureError {
+            cachedRegionFilter = nil
             throw error
         } catch {
+            cachedRegionFilter = nil
             throw ScreenshotCaptureError.displayCaptureFailed(displayID)
         }
+    }
+
+    private func regionFilter(for displayID: CGDirectDisplayID) async throws -> SCContentFilter {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let cached = cachedRegionFilter, cached.displayID == displayID, cached.expiresAt > now {
+            return cached.filter
+        }
+        cachedRegionFilter = nil
+        let content = try await shareableContent()
+        guard let ownApplication = content.applications.first(where: {
+            $0.processID == ProcessInfo.processInfo.processIdentifier
+        }) else {
+            throw ScreenshotCaptureError.ownApplicationUnavailable
+        }
+        guard let display = content.displays.first(where: { $0.displayID == displayID }) else {
+            throw ScreenshotCaptureError.missingDisplayFrame(displayID)
+        }
+        let filter = SCContentFilter(
+            display: display,
+            excludingApplications: [ownApplication],
+            exceptingWindows: []
+        )
+        cachedRegionFilter = (displayID, filter, ProcessInfo.processInfo.systemUptime + Self.regionFilterLifetime)
+        return filter
     }
 
     /// Converts a global AppKit rect (origin at the primary display's

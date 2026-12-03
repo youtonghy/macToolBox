@@ -2,16 +2,21 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Publishes an exported screenshot on the pasteboard.
+///
+/// The PNG (already encoded off the main actor) is written eagerly. TIFF is
+/// only promised: some older readers accept nothing else, but encoding it
+/// up front meant decoding the PNG and writing an uncompressed bitmap on the
+/// main actor for every copy, hundreds of MB for long scroll captures, even
+/// though PNG-aware readers (almost all) never ask for it.
 struct ScreenshotClipboardWriter {
+    var tiffEncoder: @Sendable (Data) -> Data? = Self.tiff(fromPNG:)
+
     func write(png: Data, to pasteboard: NSPasteboard) throws {
-        guard let bitmap = NSBitmapImageRep(data: png),
-              let tiff = bitmap.representation(using: .tiff, properties: [:])
-        else {
-            throw AnnotationRenderError.exportFailed
-        }
         let item = NSPasteboardItem()
+        let provider = LazyTIFFProvider(png: png, encode: tiffEncoder)
         guard item.setData(png, forType: .png),
-              item.setData(tiff, forType: .tiff)
+              item.setDataProvider(provider, forTypes: [.tiff])
         else {
             throw AnnotationRenderError.exportFailed
         }
@@ -19,6 +24,26 @@ struct ScreenshotClipboardWriter {
         guard pasteboard.writeObjects([item]) else {
             throw AnnotationRenderError.exportFailed
         }
+    }
+
+    static func tiff(fromPNG png: Data) -> Data? {
+        NSBitmapImageRep(data: png)?.representation(using: .tiff, properties: [:])
+    }
+}
+
+private final class LazyTIFFProvider: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
+    // Immutable after init; the pasteboard may call back on any thread.
+    private let png: Data
+    private let encode: @Sendable (Data) -> Data?
+
+    init(png: Data, encode: @escaping @Sendable (Data) -> Data?) {
+        self.png = png
+        self.encode = encode
+    }
+
+    func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
+        guard type == .tiff, let tiff = encode(png) else { return }
+        item.setData(tiff, forType: .tiff)
     }
 }
 
@@ -358,15 +383,9 @@ final class ScreenshotEditorModel: ObservableObject {
                     try exporter.export(document: document, to: url)
                     return try Data(contentsOf: url, options: .mappedIfSafe)
                 }.value
-                let pasteboard = NSPasteboard.general
-                let previousItems = Self.copyPasteboardItems(pasteboard.pasteboardItems ?? [])
-                do {
-                    try ScreenshotClipboardWriter().write(png: png, to: pasteboard)
-                } catch {
-                    pasteboard.clearContents()
-                    pasteboard.writeObjects(previousItems)
-                    throw error
-                }
+                // Everything that can fail (export, read-back) has already run,
+                // so the previous clipboard is only cleared right before writing.
+                try ScreenshotClipboardWriter().write(png: png, to: NSPasteboard.general)
                 self?.errorMessage = nil
 
                 // Clear the exporting flag before auto-close so the controller's
@@ -662,20 +681,6 @@ final class ScreenshotEditorModel: ObservableObject {
         formatter.countStyle = .file
         return formatter
     }()
-
-    private static func copyPasteboardItems(_ items: [NSPasteboardItem]) -> [NSPasteboardItem] {
-        items.map { source in
-            let copy = NSPasteboardItem()
-            for type in source.types {
-                if let data = source.data(forType: type) {
-                    copy.setData(data, forType: type)
-                } else if let value = source.string(forType: type) {
-                    copy.setString(value, forType: type)
-                }
-            }
-            return copy
-        }
-    }
 }
 
 struct ScreenshotEditorView: View {
