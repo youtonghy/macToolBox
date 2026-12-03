@@ -130,6 +130,63 @@ final class OCRWorkerClientTests: XCTestCase {
         XCTAssertEqual(document.markdown, "# Stubbed")
     }
 
+    /// A worker that ignores SIGTERM and never exits must not hold the
+    /// client past its timeout: previously the task group waited on a
+    /// blocking `waitUntilExit()` until the SIGKILL five seconds later (or
+    /// forever, if that wait missed the exit).
+    func testTimeoutReturnsPromptlyWhenWorkerIgnoresTermination() async throws {
+        let root = try makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = root.appendingPathComponent("stubborn.sh")
+        try Data("#!/bin/sh\ntrap '' TERM\nwhile :; do sleep 1; done\n".utf8).write(to: script)
+
+        let worker = try OCRWorkerRunning(
+            executable: OCRWorkerExecutable(
+                executableURL: URL(fileURLWithPath: "/bin/sh"),
+                arguments: [script.path]
+            ),
+            timeout: .milliseconds(500)
+        )
+        let image = try XCTUnwrap(makeImage())
+        let modelDirectory = root.appendingPathComponent("models", isDirectory: true)
+        try FileManager.default.createDirectory(at: modelDirectory, withIntermediateDirectories: true)
+
+        let started = Date()
+        do {
+            _ = try await worker.run(
+                source: CGImageScreenshotSource(image: image),
+                selection: OCRModelSelection(pipeline: .paddleOCRVL, variantID: "v1.6"),
+                modelDirectory: modelDirectory
+            )
+            XCTFail("expected timeout")
+        } catch OCRWorkerClientError.timedOut {
+            XCTAssertLessThan(Date().timeIntervalSince(started), 3)
+        }
+    }
+
+    /// Workers that exit immediately race the exit observer; every run must
+    /// still complete.
+    func testRepeatedFastExitingWorkersAllComplete() async throws {
+        let root = try makeTemporaryRoot()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let script = root.appendingPathComponent("fast.py")
+        try Data("""
+        import json, sys
+        task = json.loads(sys.stdin.readline())["taskID"]
+        print(json.dumps({"type": "result", "schemaVersion": 1, "taskID": task,
+                          "pipeline": "paddleOCRVL", "variantID": "v1.6",
+                          "result": {"kind": "document", "markdown": "ok", "blocks": []}}))
+        """.utf8).write(to: script)
+
+        for _ in 0..<20 {
+            let result = try await runWorker(script: script, root: root)
+            guard case let .document(document) = result else {
+                return XCTFail("expected document result")
+            }
+            XCTAssertEqual(document.markdown, "ok")
+        }
+    }
+
     private func makeTemporaryRoot() throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("ocr-worker-client-\(UUID().uuidString)", isDirectory: true)
