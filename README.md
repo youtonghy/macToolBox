@@ -41,8 +41,8 @@ brew install xcodegen        # 仅需一次
 构建产物位于 `build/Build/Products/Release/ToolBox.app`；脚本会将其内容原位同步到固定运行路径
 `/Applications/ToolBox.app`，并始终从该路径启动。同步不会删除并重建目标 `.app` 目录。
 
-首次构建会下载固定版本的 ONNX Runtime macOS arm64 官方归档（当前为 1.24.3），并在解压前校验
-SHA-256；缓存位于未跟踪的 `.build/ocr-runtime`。高级 OCR 还会用带 wheel SHA-256 的 lock 安装
+首次构建会从 nuget.org 下载固定版本的官方 `Microsoft.ML.OnnxRuntime` 包（当前为 1.24.3，
+Microsoft 签名），解压前校验 SHA-256，只取其中的 osx-arm64 动态库和头文件，并校验库的 install name；缓存位于未跟踪的 `.build/ocr-runtime`。高级 OCR 还会用带 wheel SHA-256 的 lock 安装
 CPython 3.11.15 Worker 运行时，缓存位于 `.build/ocr-worker-runtime`。也可先单独执行：
 
 ```bash

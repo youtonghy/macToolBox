@@ -2,7 +2,6 @@
 
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdocumentation"
-#include <coreml_provider_factory.h>
 #include <onnxruntime_cxx_api.h>
 #pragma clang diagnostic pop
 
@@ -44,10 +43,13 @@ TBOXORTSession *TBOXORTCreateSession(
         Ort::SessionOptions options;
         options.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         if (useCoreML) {
-            Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_CoreML(
-                options,
-                COREML_FLAG_ENABLE_ON_SUBGRAPH | COREML_FLAG_CREATE_MLPROGRAM
-            ));
+            // Generic provider API: the packaged runtime ships no
+            // coreml_provider_factory.h. Same settings as the former
+            // COREML_FLAG_ENABLE_ON_SUBGRAPH | COREML_FLAG_CREATE_MLPROGRAM.
+            options.AppendExecutionProvider("CoreML", {
+                {"ModelFormat", "MLProgram"},
+                {"EnableOnSubgraphs", "1"},
+            });
         }
         auto wrapper = std::make_unique<TBOXORTSession>();
         wrapper->session = std::make_unique<Ort::Session>(
