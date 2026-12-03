@@ -103,6 +103,7 @@ final class DarwinDisplayControlProvider: DisplayControlProviding {
                 normalized: normalizedValue,
                 for: key,
                 force: options.contains(.force),
+                persist: !options.contains(.intermediate),
                 identity: self.brightnessMemoryIdentityLocked(displayID: displayID)
             ) { rawValue in
                 transport.write(command: kind.ddcCommand.rawValue, value: rawValue, options: .interactive)

@@ -9,6 +9,10 @@ struct DisplayControlValueKey: Hashable, Sendable {
 struct DisplayControlValueStore {
     private var values: [DisplayControlValueKey: DisplayControlValue] = [:]
     private var lastSuccessfulRawValues: [DisplayControlValueKey: UInt16] = [:]
+    /// Last brightness handed to `brightnessMemory` per display; saving
+    /// decodes, re-encodes and writes UserDefaults, so unchanged values
+    /// (repeated probes, no-op writes) are skipped.
+    private var lastRememberedBrightness: [DisplayBrightnessMemoryIdentity: Double] = [:]
     private let brightnessMemory: DisplayBrightnessRemembering
 
     init(brightnessMemory: DisplayBrightnessRemembering = DisplayBrightnessMemoryStore()) {
@@ -29,8 +33,19 @@ struct DisplayControlValueStore {
             lastSuccessfulRawValues[key] = nil
         }
         if key.kind == .brightness, let identity {
-            brightnessMemory.save(value.normalized, for: identity)
+            rememberBrightness(value.normalized, for: identity)
         }
+    }
+
+    private mutating func rememberBrightness(
+        _ normalized: Double,
+        for identity: DisplayBrightnessMemoryIdentity
+    ) {
+        if let last = lastRememberedBrightness[identity], abs(last - normalized) < 0.000_001 {
+            return
+        }
+        lastRememberedBrightness[identity] = normalized
+        brightnessMemory.save(normalized, for: identity)
     }
 
     mutating func capability(
@@ -103,6 +118,7 @@ struct DisplayControlValueStore {
         normalized: Double,
         for key: DisplayControlValueKey,
         force: Bool,
+        persist: Bool = true,
         identity: @autoclosure () -> DisplayBrightnessMemoryIdentity? = nil,
         perform: (UInt16) -> Bool
     ) throws -> DisplayControlValue {
@@ -111,10 +127,20 @@ struct DisplayControlValueStore {
             guard perform(rawValue) else {
                 throw DisplayControlError.writeFailed(key.displayID, key.kind)
             }
-            recordSuccessfulWrite(rawValue, normalized: normalized, for: key, identity: identity())
+            recordSuccessfulWrite(
+                rawValue,
+                normalized: normalized,
+                for: key,
+                identity: persist ? identity() : nil
+            )
         } else if var value = values[key], value.rawCurrent == rawValue {
             value.normalized = normalized
             values[key] = value
+            // The settled value of a ramp can land here when its raw value
+            // was already written by the previous step; remember it anyway.
+            if persist, key.kind == .brightness, let identity = identity() {
+                rememberBrightness(normalized, for: identity)
+            }
         }
         return value(for: key)
     }
@@ -132,7 +158,7 @@ struct DisplayControlValueStore {
         values[key] = value
         lastSuccessfulRawValues[key] = rawValue
         if key.kind == .brightness, let identity {
-            brightnessMemory.save(normalized, for: identity)
+            rememberBrightness(normalized, for: identity)
         }
     }
 

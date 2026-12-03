@@ -346,4 +346,45 @@ final class ClipboardPanelModelTests: XCTestCase {
         XCTAssertEqual(model.selectedItem?.contentHash, "one")
         XCTAssertEqual(model.selectedIndex, 1)
     }
+
+    func testFilteredItemsRefreshSynchronouslyAfterStoreAndQueryChanges() {
+        let store = ClipboardStore()
+        store.addOrUpdate(hash: "one", text: "apple", image: nil, types: [.string])
+        let model = ClipboardPanelModel(store: store)
+        XCTAssertEqual(model.filteredItems.map(\.contentHash), ["one"])
+
+        store.addOrUpdate(hash: "two", text: "apricot", image: nil, types: [.string])
+        XCTAssertEqual(model.filteredItems.map(\.contentHash), ["two", "one"])
+
+        model.query = "pri"
+        XCTAssertEqual(model.filteredItems.map(\.contentHash), ["two"])
+    }
+
+    func testThumbnailIsDownsampledToRowSize() throws {
+        let width = 2000, height = 1000
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        let rep = NSBitmapImageRep(cgImage: try XCTUnwrap(context.makeImage()))
+        let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+
+        let thumbnail = try XCTUnwrap(ClipboardThumbnailCache.makeThumbnail(
+            from: png,
+            maxPixelSize: ClipboardThumbnailCache.maxPixelSize
+        ))
+        XCTAssertEqual(max(thumbnail.width, thumbnail.height), ClipboardThumbnailCache.maxPixelSize)
+
+        let item = ClipboardItem(contentHash: "img", types: [.png], textContent: nil, imageData: png, imageType: .png)
+        let first = ClipboardThumbnailCache.shared.thumbnail(for: item)
+        XCTAssertNotNil(first)
+        XCTAssertTrue(first === ClipboardThumbnailCache.shared.thumbnail(for: item), "second lookup is cached")
+    }
+
+    func testPreviewTextIsTruncated() {
+        XCTAssertEqual(ClipboardThumbnailCache.previewText("short"), "short")
+        let long = String(repeating: "x", count: 10_000)
+        XCTAssertEqual(ClipboardThumbnailCache.previewText(long).count, ClipboardThumbnailCache.previewCharacterLimit)
+    }
 }

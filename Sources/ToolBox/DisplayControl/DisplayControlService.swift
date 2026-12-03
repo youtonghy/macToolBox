@@ -529,7 +529,8 @@ final class DisplayControlService: ObservableObject {
                         next = Self.clamp(transient! + step)
                     }
 
-                    let options: DisplayControlWriteOptions = request.force ? .force : .none
+                    var options: DisplayControlWriteOptions = request.force ? .force : .none
+                    if next != target { options.insert(.intermediate) }
                     let value = try await provider.writeValue(
                         displayID: displayID,
                         kind: .brightness,

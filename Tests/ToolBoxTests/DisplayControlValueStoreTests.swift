@@ -5,6 +5,58 @@ import XCTest
 final class DisplayControlValueStoreTests: XCTestCase {
     private let displayID: CGDirectDisplayID = 42
 
+    private let memoryIdentity = DisplayBrightnessMemoryIdentity(
+        vendorNumber: 0x10AC,
+        modelNumber: 0xA419,
+        serialNumber: 7
+    )
+
+    func testSmoothRampPersistsOnlyTheSettledBrightness() throws {
+        let memory = InMemoryDisplayBrightnessMemory()
+        var store = DisplayControlValueStore(brightnessMemory: memory)
+        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+
+        for step in [0.2, 0.3, 0.38] {
+            _ = try store.applyWrite(normalized: step, for: key, force: false, persist: false, identity: memoryIdentity) { _ in true }
+        }
+        XCTAssertEqual(memory.saveCount, 0)
+        _ = try store.applyWrite(normalized: 0.4, for: key, force: false, identity: memoryIdentity) { _ in true }
+
+        XCTAssertEqual(memory.saveCount, 1)
+        XCTAssertEqual(try XCTUnwrap(memory.load(for: memoryIdentity)), 0.4, accuracy: 0.0001)
+    }
+
+    func testSettledValueIsPersistedEvenWhenItsRawWriteIsSkipped() throws {
+        let memory = InMemoryDisplayBrightnessMemory()
+        var store = DisplayControlValueStore(brightnessMemory: memory)
+        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+
+        _ = try store.applyWrite(normalized: 0.104, for: key, force: false, persist: false, identity: memoryIdentity) { _ in true }
+        _ = try store.applyWrite(normalized: 0.1, for: key, force: false, identity: memoryIdentity) { _ in
+            XCTFail("raw value unchanged; no hardware write expected")
+            return true
+        }
+
+        XCTAssertEqual(memory.saveCount, 1)
+        XCTAssertEqual(try XCTUnwrap(memory.load(for: memoryIdentity)), 0.1, accuracy: 0.0001)
+    }
+
+    func testRepeatedObservationOfSameBrightnessSavesOnce() {
+        let memory = InMemoryDisplayBrightnessMemory()
+        var store = DisplayControlValueStore(brightnessMemory: memory)
+        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+        let observed = DisplayControlValue(
+            kind: .brightness, timestamp: Date(), rawCurrent: 62,
+            rawMinimum: 0, rawMaximum: 100, normalized: 0.62
+        )
+
+        for _ in 0..<5 {
+            store.recordObserved(observed, for: key, identity: memoryIdentity)
+        }
+
+        XCTAssertEqual(memory.saveCount, 1)
+    }
+
     /// Replays the smooth brightness worker's step rule
     /// (`DisplayControlService.runBrightnessWorker`) against `applyWrite` for
     /// every start/target pair on a 0...100 display: each ramp must reach its
@@ -420,7 +472,10 @@ final class InMemoryDisplayBrightnessMemory: DisplayBrightnessRemembering {
         values[identity]
     }
 
+    private(set) var saveCount = 0
+
     func save(_ normalizedValue: Double, for identity: DisplayBrightnessMemoryIdentity) {
+        saveCount += 1
         values[identity] = normalizedValue
     }
 }

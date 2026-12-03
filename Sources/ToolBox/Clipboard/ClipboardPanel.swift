@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import ApplicationServices
+import ImageIO
 import Combine
 import os
 
@@ -25,10 +26,24 @@ final class ClipboardPanelModel: ObservableObject {
         }
     }
 
+    /// Read many times per render (rows, empty state, height, selection);
+    /// memoized on the store revision and query so the text search runs once
+    /// per change instead of on every access.
     var filteredItems: [ClipboardItem] {
+        if let cachedFilter, cachedFilter.revision == store.revision, cachedFilter.query == query {
+            return cachedFilter.items
+        }
+        let items = Self.filter(store.items, query: query)
+        cachedFilter = (store.revision, query, items)
+        return items
+    }
+
+    private var cachedFilter: (revision: Int, query: String, items: [ClipboardItem])?
+
+    static func filter(_ items: [ClipboardItem], query: String) -> [ClipboardItem] {
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !term.isEmpty else { return store.items }
-        return store.items.filter { item in
+        guard !term.isEmpty else { return items }
+        return items.filter { item in
             guard let text = item.textContent, !item.isImage else { return false }
             return text.localizedCaseInsensitiveContains(term)
         }
@@ -89,6 +104,7 @@ struct ClipboardPanelView: View {
     let onActivate: (ClipboardItem) -> Void
 
     var body: some View {
+        let filteredItems = model.filteredItems
         VStack(spacing: 8) {
             TextField(L10n.string("搜索剪贴板"), text: $model.query)
                 .textFieldStyle(.roundedBorder)
@@ -98,14 +114,14 @@ struct ClipboardPanelView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: true) {
                     LazyVStack(spacing: 4) {
-                        if model.filteredItems.isEmpty {
+                        if filteredItems.isEmpty {
                             ContentUnavailableView(
                                 model.query.isEmpty ? L10n.string("暂无剪贴板历史") : L10n.string("没有匹配结果"),
                                 systemImage: model.query.isEmpty ? "clipboard" : "magnifyingglass"
                             )
                             .frame(maxWidth: .infinity, minHeight: model.listHeight)
                         } else {
-                            ForEach(Array(model.filteredItems.enumerated()), id: \.element.id) { index, item in
+                            ForEach(Array(filteredItems.enumerated()), id: \.element.id) { index, item in
                                 ClipboardRow(item: item, selected: item.id == model.selectedItemID)
                                     .id(item.id)
                                     .contentShape(Rectangle())
@@ -118,7 +134,7 @@ struct ClipboardPanelView: View {
                 }
                 .scrollIndicators(.visible)
                 .overlay(alignment: .trailing) {
-                    if model.filteredItems.count > 5 {
+                    if filteredItems.count > 5 {
                         Capsule()
                             .fill(Color.secondary.opacity(0.45))
                             .frame(width: 3, height: 36)
@@ -160,13 +176,15 @@ private struct ClipboardRow: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let data = item.imageData, let image = NSImage(data: data) {
+            if let image = ClipboardThumbnailCache.shared.thumbnail(for: item) {
                 Image(nsImage: image).resizable().scaledToFit().frame(width: 42, height: 42)
             } else {
                 Image(systemName: "doc.on.clipboard").frame(width: 28)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.isImage ? L10n.string("图片") : (item.textContent ?? L10n.string("未知内容")))
+                Text(item.isImage
+                    ? L10n.string("图片")
+                    : item.textContent.map(ClipboardThumbnailCache.previewText) ?? L10n.string("未知内容"))
                     .lineLimit(2)
                 if item.isImage {
                     Text(L10n.string("图像剪贴板"))
@@ -179,6 +197,53 @@ private struct ClipboardRow: View {
         .padding(7)
         .background(selected ? Color.accentColor.opacity(0.22) : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// Downsampled row thumbnails, decoded once per item instead of decoding
+/// the full-size image in every row body evaluation. Keyed by content hash
+/// (stable across timestamp refreshes of a duplicate copy); NSCache bounds
+/// it and drops entries under memory pressure.
+@MainActor
+final class ClipboardThumbnailCache {
+    static let shared = ClipboardThumbnailCache()
+    /// 42 pt row image at 2x, rounded up.
+    static let maxPixelSize = 128
+    /// Rows show two lines; laying out a multi-megabyte string for that is
+    /// wasted work.
+    static let previewCharacterLimit = 500
+
+    private let cache: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 200
+        return cache
+    }()
+
+    func thumbnail(for item: ClipboardItem) -> NSImage? {
+        guard let data = item.imageData else { return nil }
+        let key = item.contentHash as NSString
+        if let cached = cache.object(forKey: key) { return cached }
+        guard let image = Self.makeThumbnail(from: data, maxPixelSize: Self.maxPixelSize) else { return nil }
+        let thumbnail = NSImage(cgImage: image, size: .zero)
+        cache.setObject(thumbnail, forKey: key)
+        return thumbnail
+    }
+
+    nonisolated static func makeThumbnail(from data: Data, maxPixelSize: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+            kCGImageSourceShouldCacheImmediately: true,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    }
+
+    nonisolated static func previewText(_ text: String) -> String {
+        // prefix() stops after the limit; text.count would walk the whole string.
+        let prefix = text.prefix(previewCharacterLimit)
+        return prefix.endIndex == text.endIndex ? text : String(prefix)
     }
 }
 

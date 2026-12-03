@@ -5,6 +5,9 @@ struct DisplayControlWriteOptions: OptionSet, Sendable, Equatable {
     let rawValue: Int
 
     static let force = DisplayControlWriteOptions(rawValue: 1 << 0)
+    /// A step of a smooth ramp rather than the value it settles on; the
+    /// provider skips persisting brightness memory for it.
+    static let intermediate = DisplayControlWriteOptions(rawValue: 1 << 1)
     static let none = DisplayControlWriteOptions([])
 }
 
