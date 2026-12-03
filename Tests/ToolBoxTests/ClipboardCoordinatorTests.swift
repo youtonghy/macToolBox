@@ -25,12 +25,18 @@ final class ClipboardCoordinatorTests: XCTestCase {
     }
 
     @MainActor
-    func testStartStop() {
+    func testCleanupTimerRunsOnlyWhileMonitoringAndStopClearsHistory() {
+        XCTAssertFalse(store.isCleanupTimerRunning, "a disabled feature must not keep a timer")
+
         coordinator.start()
-        // Timer should be running (no direct way to test, but shouldn't crash)
+        XCTAssertTrue(store.isCleanupTimerRunning)
+        store.addOrUpdate(hash: "h1", text: "copied secret", image: nil, types: [.string])
+        XCTAssertFalse(store.items.isEmpty)
 
         coordinator.stop()
-        // Timer should be stopped
+        XCTAssertFalse(store.isCleanupTimerRunning)
+        XCTAssertTrue(store.items.isEmpty)
+        XCTAssertEqual(store.memoryUsage, 0)
     }
 
     @MainActor
