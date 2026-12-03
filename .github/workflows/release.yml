@@ -124,6 +124,13 @@ jobs:
       - name: Bootstrap OCR worker runtime
         run: ./scripts/bootstrap_ocr_worker_runtime.sh --bootstrap
 
+      - name: Run build script and OCR worker tests
+        run: |
+          for test in Tests/BuildScriptTests/*.sh; do
+            bash "$test"
+          done
+          PYTHONDONTWRITEBYTECODE=1 ./.build/ocr-worker-runtime/bin/python3 -I Tests/OCRWorkerTests/test_worker.py
+
       - name: Verify tests and audio routing build gates
         run: ./scripts/verify-audio-routing-build.sh
 
