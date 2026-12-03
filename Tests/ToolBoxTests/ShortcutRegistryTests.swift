@@ -47,6 +47,40 @@ final class ShortcutRegistryTests: XCTestCase {
         )
     }
 
+    func testSuppressedActionReleasesAndRestoresItsHotKey() throws {
+        let recorder = ShortcutCarbonSystemRecorder()
+        let registry = ShortcutRegistry(system: recorder.system)
+        registry.setSuppressed(true, for: .clipboardHistory)
+
+        try registry.start(rules: ShortcutRule.defaults)
+        XCTAssertFalse(registry.isRegistered(.clipboardHistory))
+        XCTAssertTrue(registry.isRegistered(.captureRegion))
+
+        registry.setSuppressed(false, for: .clipboardHistory)
+        XCTAssertTrue(registry.isRegistered(.clipboardHistory))
+
+        registry.setSuppressed(true, for: .clipboardHistory)
+        XCTAssertFalse(registry.isRegistered(.clipboardHistory))
+        XCTAssertNil(recorder.activeBinding(id: ShortcutActionID.clipboardHistory.carbonID))
+
+        // Settings changes while suppressed keep the hotkey released.
+        var rules = ShortcutRule.defaults
+        let index = try XCTUnwrap(rules.firstIndex { $0.id == .clipboardHistory })
+        rules[index] = .init(
+            id: .clipboardHistory,
+            binding: .init(keyCode: 9, modifiers: [.command, .option, .control]),
+            isEnabled: true
+        )
+        try registry.apply(rules: rules)
+        XCTAssertFalse(registry.isRegistered(.clipboardHistory))
+
+        registry.setSuppressed(false, for: .clipboardHistory)
+        XCTAssertEqual(
+            recorder.activeBinding(id: ShortcutActionID.clipboardHistory.carbonID),
+            rules[index].binding
+        )
+    }
+
     func testStartInstallsOneHandlerAndRegistersBothActionsOnce() throws {
         let recorder = ShortcutCarbonSystemRecorder()
         let registry = ShortcutRegistry(system: recorder.system)
