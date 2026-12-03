@@ -1232,3 +1232,85 @@ extension DisplayControlServiceTests {
         await provider.waitUntilWrite(kind: .brightness, value: 0.53)
     }
 }
+
+/// Provider that quantizes through the real `DisplayControlValueStore`, so a
+/// smooth brightness ramp sees the same skipped-raw-write behaviour as the
+/// Darwin provider.
+private actor QuantizingDisplayControlProvider: DisplayControlProviding {
+    private var store = DisplayControlValueStore(brightnessMemory: InMemoryDisplayBrightnessMemory())
+    private let configuredSnapshot: DisplayControlSnapshot
+    private let writeLimit: Int
+    private(set) var writeCalls = 0
+    private(set) var hardwareWrites: [UInt16] = []
+    private(set) var snapshotCount = 0
+
+    init(snapshot: DisplayControlSnapshot, writeLimit: Int) {
+        configuredSnapshot = snapshot
+        self.writeLimit = writeLimit
+        for display in snapshot.displays {
+            for control in display.controls {
+                guard let value = control.value else { continue }
+                store.recordObserved(
+                    value,
+                    for: DisplayControlValueKey(displayID: display.id, kind: control.kind)
+                )
+            }
+        }
+    }
+
+    func snapshot() async throws -> DisplayControlSnapshot {
+        snapshotCount += 1
+        return configuredSnapshot
+    }
+
+    func refresh() async throws {}
+
+    func readValue(displayID: CGDirectDisplayID, kind: DisplayControlKind) async throws -> DisplayControlValue {
+        store.value(for: DisplayControlValueKey(displayID: displayID, kind: kind))
+    }
+
+    func writeValue(
+        displayID: CGDirectDisplayID,
+        kind: DisplayControlKind,
+        normalizedValue: Double,
+        options: DisplayControlWriteOptions
+    ) async throws -> DisplayControlValue {
+        writeCalls += 1
+        guard writeCalls <= writeLimit else {
+            throw DisplayControlError.writeFailed(displayID, kind)
+        }
+        return try store.applyWrite(
+            normalized: normalizedValue,
+            for: DisplayControlValueKey(displayID: displayID, kind: kind),
+            force: options.contains(.force)
+        ) { raw in
+            hardwareWrites.append(raw)
+            return true
+        }
+    }
+}
+
+extension DisplayControlServiceTests {
+    /// 0.5 → 0.1 ends with a 0.01-wide step whose raw value already equals
+    /// the target's, so the provider skips the final write. The worker must
+    /// still treat the ramp as complete instead of retrying every frame.
+    func testSmoothBrightnessRampCompletesWhenFinalRawWriteIsSkipped() async {
+        let snapshot = Self.makeControlsSnapshot(muteStatus: .available, volumeStatus: .available)
+        let provider = QuantizingDisplayControlProvider(snapshot: snapshot, writeLimit: 200)
+        let service = DisplayControlService(provider: provider, timing: .immediateForTests)
+        service.setSnapshotForTesting(snapshot)
+
+        service.writeBrightness(displayID: 42, normalizedValue: 0.1)
+
+        for _ in 0..<5_000 {
+            if await provider.snapshotCount > 0 { break }
+            await Task.yield()
+        }
+        let writeCalls = await provider.writeCalls
+        let hardwareWrites = await provider.hardwareWrites
+        let snapshotCount = await provider.snapshotCount
+        XCTAssertGreaterThan(snapshotCount, 0, "worker never went idle")
+        XCTAssertLessThan(writeCalls, 50)
+        XCTAssertEqual(hardwareWrites.last, 10)
+    }
+}
