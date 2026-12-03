@@ -105,7 +105,7 @@ actor OCRWorkerRunning {
         defer {
             activeProcess = nil
             if process.isRunning { terminate(process) }
-            input.fileHandleForWriting.closeFile()
+            try? input.fileHandleForWriting.close()
         }
 
         do {
@@ -116,6 +116,9 @@ actor OCRWorkerRunning {
 
         let requestData = try JSONEncoder().encode(request) + Data([0x0A])
         try input.fileHandleForWriting.write(contentsOf: requestData)
+        // One request per process: the worker reads stdin until EOF before it
+        // joins its threads and exits, and we wait for that exit below.
+        try input.fileHandleForWriting.close()
 
         let stdoutTask = Task.detached(priority: .userInitiated) {
             try Self.readLimited(output.fileHandleForReading)
