@@ -668,6 +668,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func applyClipboard(_ on: Bool) {
+        // Don't hold ⌃⌥V system-wide for a feature that is off.
+        shortcutRegistry.setSuppressed(!on, for: .clipboardHistory)
         if on {
             clipboardCoordinator.start()
         } else {

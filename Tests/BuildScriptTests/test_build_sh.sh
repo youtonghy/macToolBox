@@ -133,7 +133,11 @@ test_locks_identity_and_updates_installed_bundle_in_place() {
   assert_contains "$fixture/xcodebuild.args" "CODE_SIGN_STYLE=Manual"
   assert_contains "$fixture/xcodebuild.args" "DEVELOPMENT_TEAM="
   assert_contains "$fixture/xcodebuild.args" "PROVISIONING_PROFILE_SPECIFIER="
-  assert_contains "$fixture/xcodebuild.args" "PRODUCT_BUNDLE_IDENTIFIER=com.youtonghy.toolbox"
+  # A command-line override applies to every target, which would give the
+  # CLI, power helper and core framework the app's bundle identifier.
+  if grep -F -- "PRODUCT_BUNDLE_IDENTIFIER=" "$fixture/xcodebuild.args" >/dev/null; then
+    fail "build.sh must not override PRODUCT_BUNDLE_IDENTIFIER for all targets"
+  fi
 }
 
 test_refuses_implicit_ad_hoc_signing() {

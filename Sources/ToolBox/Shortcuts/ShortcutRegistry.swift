@@ -129,6 +129,9 @@ final class ShortcutRegistry {
     private var handlerRef: EventHandlerRef?
     private var isStarted = false
     private var configuredRules: [ShortcutActionID: ShortcutRule] = [:]
+    /// Actions whose owning feature is off. Their rules stay configured (so
+    /// Settings keeps the binding) but no system hotkey is held for them.
+    private var suppressedActions: Set<ShortcutActionID> = []
     private var registrations: [ShortcutActionID: Registration] = [:]
     private var rollbackRegistrations: [Registration] = []
     private var idToAction: [UInt32: ShortcutActionID] = [:]
@@ -188,7 +191,7 @@ final class ShortcutRegistry {
             // One refused combination must not take every other shortcut (in
             // particular the protected screen-wipe exit) down with it.
             var failed: Set<ShortcutActionID> = []
-            for rule in rules where rule.isEnabled {
+            for rule in rules where isActive(rule) {
                 do {
                     let registration = try register(
                         action: rule.id,
@@ -311,8 +314,38 @@ final class ShortcutRegistry {
         try replaceAllRegistrations(with: rules, proposedRules: proposedRules)
     }
 
+    /// Releases or re-acquires an action's hotkey without touching its
+    /// configured rule, e.g. the clipboard shortcut while clipboard history
+    /// is turned off.
+    func setSuppressed(_ suppressed: Bool, for action: ShortcutActionID) {
+        guard suppressedActions.contains(action) != suppressed else { return }
+        if suppressed {
+            suppressedActions.insert(action)
+        } else {
+            suppressedActions.remove(action)
+        }
+        guard isStarted, let rule = configuredRules[action] else { return }
+        do {
+            try applyValidated(rule: rule)
+            failedRegistrations.remove(action)
+        } catch ShortcutRegistryError.registrationFailed(let status) {
+            failedRegistrations.insert(action)
+            logger.error(
+                "Failed to register shortcut \(action.rawValue, privacy: .public): \(status)"
+            )
+        } catch {
+            logger.error(
+                "Failed to update shortcut \(action.rawValue, privacy: .public): \(String(describing: error), privacy: .public)"
+            )
+        }
+    }
+
+    private func isActive(_ rule: ShortcutRule) -> Bool {
+        rule.isEnabled && !suppressedActions.contains(rule.id)
+    }
+
     private func applyValidated(rule: ShortcutRule) throws {
-        guard rule.isEnabled else {
+        guard isActive(rule) else {
             try unregister(action: rule.id)
             return
         }
@@ -376,7 +409,7 @@ final class ShortcutRegistry {
         }
 
         do {
-            for rule in rules where rule.isEnabled {
+            for rule in rules where isActive(rule) {
                 let registration = try register(
                     action: rule.id,
                     binding: rule.binding,
