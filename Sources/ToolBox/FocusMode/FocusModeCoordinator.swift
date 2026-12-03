@@ -185,7 +185,10 @@ final class FocusModeCoordinator: ObservableObject {
     }
 
     private func updatePermissionState(from snapshot: FocusSystemSnapshot) {
-        permissionState = snapshot.accessibilityTrusted ? .granted : .missing
+        let state: FocusPermissionState = snapshot.accessibilityTrusted ? .granted : .missing
+        // Called on every observer tick and AX notification; publish only on
+        // an actual change so open settings views are not re-rendered.
+        if state != permissionState { permissionState = state }
     }
 
     private func persistConfiguration() {

@@ -67,6 +67,32 @@ final class WiFiSignalModelTests: XCTestCase {
         model.stop()
     }
 
+    @MainActor
+    func testEachSamplePublishesHistoryAtMostOnce() {
+        let provider = ManualWiFiProvider()
+        let model = WiFiSignalModel(provider: provider)
+        let base = Date(timeIntervalSince1970: 10_000)
+        var historyPublishes = 0
+        let observation = model.$history.dropFirst().sink { _ in historyPublishes += 1 }
+        defer { observation.cancel() }
+
+        model.start()
+        provider.publish(connectedSnapshot(timestamp: base, rssi: -60, noise: -90))
+        XCTAssertEqual(historyPublishes, 1)
+
+        // Appending and trimming in the same sample is one publish, not two.
+        provider.publish(connectedSnapshot(timestamp: base.addingTimeInterval(301), rssi: -61, noise: -90))
+        XCTAssertEqual(historyPublishes, 2)
+
+        // A sample that neither appends nor trims leaves history untouched.
+        var disconnected = connectedSnapshot(timestamp: base.addingTimeInterval(302), rssi: -61, noise: -90)
+        disconnected.state = .disconnected
+        provider.publish(disconnected)
+        XCTAssertEqual(historyPublishes, 2)
+        XCTAssertEqual(model.history.map(\.rssi), [-61])
+        model.stop()
+    }
+
     private func connectedSnapshot(
         timestamp: Date = Date(timeIntervalSince1970: 1),
         rssi: Int,

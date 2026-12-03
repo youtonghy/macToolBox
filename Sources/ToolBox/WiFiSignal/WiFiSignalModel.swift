@@ -48,20 +48,25 @@ final class WiFiSignalModel: ObservableObject {
         provider.onUpdate = nil
     }
 
+    /// Assigns `history` at most once per sample (and not at all when a
+    /// disconnected sample trims nothing), instead of publishing for both the
+    /// trim and the append.
     private func ingest(_ nextSnapshot: WiFiSnapshot) {
         snapshot = nextSnapshot
         let cutoff = nextSnapshot.timestamp.addingTimeInterval(-historyWindow)
-        history.removeAll { $0.timestamp < cutoff }
-        guard nextSnapshot.state == .connected,
-              let rssi = nextSnapshot.rssi,
-              let noise = nextSnapshot.noise else {
-            return
+        var nextHistory = history
+        nextHistory.removeAll { $0.timestamp < cutoff }
+        if nextSnapshot.state == .connected,
+           let rssi = nextSnapshot.rssi,
+           let noise = nextSnapshot.noise {
+            nextHistory.append(WiFiHistoryPoint(
+                timestamp: nextSnapshot.timestamp,
+                rssi: rssi,
+                noise: noise
+            ))
         }
-
-        history.append(WiFiHistoryPoint(
-            timestamp: nextSnapshot.timestamp,
-            rssi: rssi,
-            noise: noise
-        ))
+        if nextHistory != history {
+            history = nextHistory
+        }
     }
 }
