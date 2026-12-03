@@ -25,7 +25,7 @@ components = [
         "type": "library",
         "name": "onnxruntime",
         "version": "1.24.3",
-        "purl": "pkg:generic/onnxruntime@1.24.3",
+        "purl": "pkg:nuget/Microsoft.ML.OnnxRuntime@1.24.3",
     },
     {
         "type": "library",
