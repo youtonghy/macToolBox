@@ -5,7 +5,12 @@ import Combine
 /// In-memory store for clipboard history with time and memory limits
 @MainActor
 final class ClipboardStore: ObservableObject {
-    @Published private(set) var items: [ClipboardItem] = []
+    @Published private(set) var items: [ClipboardItem] = [] {
+        didSet { revision &+= 1 }
+    }
+    /// Bumped on every `items` change so views can memoize derived lists
+    /// without comparing the arrays (which would compare image payloads).
+    private(set) var revision = 0
 
     private var timeLimit: TimeInterval = 86400 // 24 hours
     private var memoryLimit: Int = 50 * 1024 * 1024 // 50 MB
