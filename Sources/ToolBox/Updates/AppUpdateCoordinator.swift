@@ -34,7 +34,7 @@ final class AppUpdateCoordinator: ObservableObject {
 
     private let defaults: UserDefaults
     private let releaseClient: any AppReleaseFetching
-    private let installer: AppUpdateInstaller
+    private let installer: any AppUpdateStaging
     private var pendingUpdate: PendingAppUpdate?
     private var operation: Task<Void, Never>?
     private var automaticCheckTask: Task<Void, Never>?
@@ -44,13 +44,14 @@ final class AppUpdateCoordinator: ObservableObject {
     init(
         defaults: UserDefaults = .standard,
         releaseClient: any AppReleaseFetching = GitHubReleaseClient(),
-        installer: AppUpdateInstaller = AppUpdateInstaller(),
-        bundle: Bundle = .main
+        installer: any AppUpdateStaging = AppUpdateInstaller(),
+        bundle: Bundle = .main,
+        currentVersion: String? = nil
     ) {
         self.defaults = defaults
         self.releaseClient = releaseClient
         self.installer = installer
-        self.currentVersion = bundle.object(
+        self.currentVersion = currentVersion ?? bundle.object(
             forInfoDictionaryKey: "CFBundleShortVersionString"
         ) as? String ?? "DEV0.0.0"
         self.channel = AppUpdateChannel(
@@ -96,6 +97,18 @@ final class AppUpdateCoordinator: ObservableObject {
     }
 
     func checkForUpdates(userInitiated: Bool = true) {
+        // A check must never cancel a download in flight or replace a staged
+        // update: the 6 h tick, a channel change or re-enabling automatic
+        // checks would otherwise abort the download and leave it failed.
+        switch state {
+        case .downloading:
+            return
+        case .ready(let version):
+            if userInitiated { presentReadyAlert(version: version) }
+            return
+        default:
+            break
+        }
         operation?.cancel()
         operation = Task { [weak self] in
             await self?.performCheck(userInitiated: userInitiated)
@@ -125,14 +138,6 @@ final class AppUpdateCoordinator: ObservableObject {
     }
 
     private func performCheck(userInitiated: Bool) async {
-        if !userInitiated {
-            switch state {
-            case .downloading, .ready:
-                return
-            default:
-                break
-            }
-        }
         state = .checking
         do {
             let releases = try await releaseClient.fetchReleases()
@@ -153,7 +158,7 @@ final class AppUpdateCoordinator: ObservableObject {
             if automaticallyDownloads && !isDevelopmentBuild {
                 await performDownload(release, showAlert: false)
             }
-        } catch is CancellationError {
+        } catch where Self.isCancellation(error) {
             return
         } catch {
             state = .failed(message: displayMessage(for: error))
@@ -174,7 +179,7 @@ final class AppUpdateCoordinator: ObservableObject {
             if showAlert {
                 presentReadyAlert(version: pending.version)
             }
-        } catch is CancellationError {
+        } catch where Self.isCancellation(error) {
             state = .available(version: version)
         } catch {
             state = .failed(message: displayMessage(for: error))
@@ -213,6 +218,14 @@ final class AppUpdateCoordinator: ObservableObject {
             primaryButton: ("重启并更新", { [weak self] in self?.restartAndInstall() }),
             secondaryButtonTitle: "稍后"
         )
+    }
+
+    /// URLSession reports a cancelled task as `URLError.cancelled`, not
+    /// `CancellationError`; both mean the operation was superseded.
+    private static func isCancellation(_ error: Error) -> Bool {
+        if error is CancellationError { return true }
+        if let urlError = error as? URLError, urlError.code == .cancelled { return true }
+        return false
     }
 
     private func displayMessage(for error: Error) -> String {

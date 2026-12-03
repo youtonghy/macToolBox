@@ -64,7 +64,15 @@ private final class GitHubAssetRedirectPolicy: NSObject, URLSessionTaskDelegate 
     }
 }
 
-actor AppUpdateInstaller {
+/// The download/stage/install steps the coordinator depends on; a seam for
+/// tests so the coordinator's state machine can run without the network.
+protocol AppUpdateStaging: Sendable {
+    func restorePendingUpdate() async throws -> PendingAppUpdate?
+    func downloadAndStage(_ release: AppRelease) async throws -> PendingAppUpdate
+    func launchInstaller(for pending: PendingAppUpdate) async throws
+}
+
+actor AppUpdateInstaller: AppUpdateStaging {
     private let fileManager: FileManager
     private let session: URLSession
     private let currentBundle: Bundle
