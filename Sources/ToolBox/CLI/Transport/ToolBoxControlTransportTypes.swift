@@ -127,15 +127,20 @@ struct ToolBoxControlTransportConfiguration {
     let expectedHelperURL: URL
     let appVersion: String
     let maximumRequestBytes: Int
+    /// Bounds the request read and the response write of each session; the
+    /// handler's processing time in between is not limited by it.
+    let sessionIOTimeoutSeconds: Int
 
     init(
         endpointFileURL: URL = ToolBoxEndpointLocation.defaultMetadataURL(),
         socketFileURL: URL? = nil,
         expectedHelperURL: URL? = nil,
         appVersion: String? = nil,
-        maximumRequestBytes: Int = ToolBoxControlJSONCodec.maximumPayloadSize
+        maximumRequestBytes: Int = ToolBoxControlJSONCodec.maximumPayloadSize,
+        sessionIOTimeoutSeconds: Int = 15
     ) {
         precondition(maximumRequestBytes > 0)
+        precondition(sessionIOTimeoutSeconds > 0)
         precondition(maximumRequestBytes <= ToolBoxControlJSONCodec.maximumPayloadSize)
 
         self.endpointFileURL = endpointFileURL
@@ -143,6 +148,7 @@ struct ToolBoxControlTransportConfiguration {
         self.expectedHelperURL = expectedHelperURL ?? Self.defaultExpectedHelperURL()
         self.appVersion = appVersion ?? Self.defaultAppVersion()
         self.maximumRequestBytes = maximumRequestBytes
+        self.sessionIOTimeoutSeconds = sessionIOTimeoutSeconds
     }
 
     static func defaultExpectedHelperURL(bundle: Bundle = .main) -> URL {

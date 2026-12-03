@@ -95,6 +95,8 @@ toolbox launch-at-login on
 可要求应用未运行时立即失败。`--help`、`--version` 和参数校验不会启动应用。
 
 CLI 只开放 ToolBox 已有的控制能力，不接受任意 `defaults` key、shell 命令或提权操作。
+CLI 与应用通过当前用户私有目录下的本地 Unix socket 通信；应用只接受同一用户、且代码签名
+满足应用内置 `Contents/Helpers/toolbox` 指定要求的进程，其他程序直接连接 socket 会被拒绝。
 显示器和音频一次只修改一个参数，避免多项硬件操作部分成功。退出码为：`0` 成功、`64`
 参数错误、`69` 应用或控制协议不可用、`77` 权限不足、`1` 硬件或领域操作失败。
 
@@ -169,9 +171,9 @@ NOTARY_APPLE_ID=... NOTARY_PASSWORD=... TEAM_ID=... ./scripts/notarize.sh /Appli
 | `build.sh` | 锁定签名身份，引导 OCR 运行时，执行 `xcodegen` / `xcodebuild`，原位更新并启动固定路径下的应用 |
 | `Sources/ToolBox/ToolBoxApp.swift` | `@main` SwiftUI App + AppDelegate adaptor |
 | `Sources/ToolBox/AppDelegate.swift` | 状态栏图标 + 菜单浮层/右键菜单 + 硬件数据启动/停止 + 开关联动 |
-| `Sources/ToolBoxCLI/*` | `toolbox` 参数解析、输出、安装和 XPC 客户端 |
+| `Sources/ToolBoxCLI/*` | `toolbox` 参数解析、输出、安装和本地 socket 客户端 |
 | `Sources/ToolBoxControlProtocol/*` | GUI 与 CLI 共用的版本化控制协议和结构化响应 |
-| `Sources/ToolBox/CLI/*` | 应用侧受认证 XPC 服务和命令路由 |
+| `Sources/ToolBox/CLI/*` | 应用侧本地 socket 控制服务（校验 CLI 代码签名）和命令路由 |
 | `Sources/ToolBox/MenuBarPanelController.swift` / `GlassHostingViewController.swift` / `GlassPopoverViewController.swift` | AppKit 自定义菜单浮层控制器 / 通用液态玻璃容器 / 菜单弹窗封装 |
 | `Sources/ToolBox/PopoverContent.swift` / `FeatureState.swift` | 弹窗内容 UI / 开关状态 |
 | `Sources/ToolBox/HardwareData/*` | 菜单硬件模型与 AppKit 绘制视图 |
