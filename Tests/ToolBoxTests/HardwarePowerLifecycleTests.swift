@@ -123,7 +123,7 @@ final class HardwarePowerLifecycleTests: XCTestCase {
 
         let unexpectedUpdate = expectation(description: "stopped session power update")
         unexpectedUpdate.isInverted = true
-        let observation = model.$latestPowerSnapshot
+        let observation = model.$cpuSamples
             .dropFirst()
             .sink { _ in unexpectedUpdate.fulfill() }
 
@@ -131,7 +131,6 @@ final class HardwarePowerLifecycleTests: XCTestCase {
         await fulfillment(of: [unexpectedUpdate], timeout: 0.1)
         withExtendedLifetime(observation) {}
 
-        XCTAssertNil(model.latestPowerSnapshot)
         XCTAssertTrue(model.cpuSamples.isEmpty)
     }
 
@@ -152,10 +151,9 @@ final class HardwarePowerLifecycleTests: XCTestCase {
         let currentSessionCallback = powerProvider.onUpdate
 
         let currentUpdate = expectation(description: "current session power update")
-        let observation = model.$latestPowerSnapshot
-            .compactMap { $0 }
-            .sink { snapshot in
-                if snapshot.cpuWatts == 2 {
+        let observation = model.$cpuSamples
+            .sink { samples in
+                if samples.last?.watts == 2 {
                     currentUpdate.fulfill()
                 }
             }
@@ -166,6 +164,33 @@ final class HardwarePowerLifecycleTests: XCTestCase {
         withExtendedLifetime(observation) {}
 
         XCTAssertEqual(model.cpuSamples.compactMap(\.watts), [2])
+    }
+
+    func testPowerSampleIsPublishedWithoutPerStepNotifications() async {
+        let powerProvider = ManualChipPowerProvider()
+        let model = HardwareMenuModel(
+            service: HardwareDataService(
+                cableProvider: EmptyCableSnapshotProvider(),
+                chipPowerProvider: powerProvider
+            )
+        )
+        defer { model.stop() }
+        model.start()
+
+        let published = expectation(description: "power sample ingested")
+        var notifications = 0
+        let willChange = model.objectWillChange.sink { _ in notifications += 1 }
+        let samples = model.$gpuSamples.dropFirst().sink { _ in published.fulfill() }
+        let baseline = notifications
+
+        powerProvider.onUpdate?(powerSnapshot(cpuWatts: 3))
+        await fulfillment(of: [published], timeout: 1)
+        withExtendedLifetime((willChange, samples)) {}
+
+        // One assignment per history array; previously the snapshot, both
+        // appends and both trims each published separately.
+        XCTAssertLessThanOrEqual(notifications - baseline, 2)
+        XCTAssertEqual(model.cpuSamples.compactMap(\.watts), [3])
     }
 
     func testHardwareMenuRejectsOldCableSnapshotAfterRestart() async {

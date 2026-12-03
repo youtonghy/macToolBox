@@ -87,7 +87,9 @@ final class ClipboardStore: ObservableObject {
     /// Remove items older than timeLimit
     func cleanupExpiredItems() {
         let cutoff = Date().addingTimeInterval(-timeLimit)
-        let oldCount = items.count
+        // Mutating `items` publishes even when nothing is removed; this runs
+        // every minute, so only touch it when something actually expired.
+        guard items.contains(where: { $0.timestamp < cutoff }) else { return }
 
         items.removeAll { item in
             if item.timestamp < cutoff {
@@ -95,10 +97,6 @@ final class ClipboardStore: ObservableObject {
                 return true
             }
             return false
-        }
-
-        if items.count != oldCount {
-            objectWillChange.send()
         }
     }
 

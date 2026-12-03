@@ -109,7 +109,6 @@ final class HardwareMenuModel: ObservableObject {
     @Published private(set) var gpuSamples: [PowerHistoryPoint] = []
     @Published private(set) var cableItems: [CableDisplayItem] = []
     @Published private(set) var powerAdapterGroup: CableDetailGroup?
-    @Published private(set) var latestPowerSnapshot: ChipPowerSnapshot?
     @Published var cpuDisplayMode: PowerDisplayMode = .live
     @Published var gpuDisplayMode: PowerDisplayMode = .live
 
@@ -244,15 +243,22 @@ final class HardwareMenuModel: ObservableObject {
         }
     }
 
+    /// Builds each history locally and assigns it once, so a sample costs two
+    /// `objectWillChange` notifications instead of one per append and trim.
     private func ingestPower(_ snapshot: ChipPowerSnapshot) {
-        latestPowerSnapshot = snapshot
-        cpuSamples.append(PowerHistoryPoint(timestamp: snapshot.timestamp, watts: snapshot.cpuWatts))
-        gpuSamples.append(PowerHistoryPoint(timestamp: snapshot.timestamp, watts: snapshot.gpuWatts))
-        trimPowerSamples(now: snapshot.timestamp)
+        let cutoff = snapshot.timestamp.addingTimeInterval(-historyWindow)
+        var cpu = cpuSamples
+        var gpu = gpuSamples
+        cpu.append(PowerHistoryPoint(timestamp: snapshot.timestamp, watts: snapshot.cpuWatts))
+        gpu.append(PowerHistoryPoint(timestamp: snapshot.timestamp, watts: snapshot.gpuWatts))
+        cpu.removeAll { $0.timestamp < cutoff }
+        gpu.removeAll { $0.timestamp < cutoff }
+        cpuSamples = cpu
+        gpuSamples = gpu
     }
 
     private func ingestCable(_ snapshot: CableSnapshot) {
-        cableItems = snapshot.ports
+        let items = snapshot.ports
             .filter(isVisibleCable)
             .sorted { lhs, rhs in
                 switch (lhs.portNumber, rhs.portNumber) {
@@ -267,13 +273,11 @@ final class HardwareMenuModel: ObservableObject {
                 }
             }
             .map(makeCableItem)
-        powerAdapterGroup = makePowerAdapterGroup(from: snapshot.adapter)
-    }
-
-    private func trimPowerSamples(now: Date) {
-        let cutoff = now.addingTimeInterval(-historyWindow)
-        cpuSamples.removeAll { $0.timestamp < cutoff }
-        gpuSamples.removeAll { $0.timestamp < cutoff }
+        let adapterGroup = makePowerAdapterGroup(from: snapshot.adapter)
+        // Cable state rarely changes between samples; skip the publish (and
+        // the panel re-render) when nothing visible changed.
+        if items != cableItems { cableItems = items }
+        if adapterGroup != powerAdapterGroup { powerAdapterGroup = adapterGroup }
     }
 
     private func displayValue(for metric: PowerMetricKind, mode: PowerDisplayMode) -> Double? {
