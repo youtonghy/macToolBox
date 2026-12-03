@@ -64,6 +64,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         panelSize: currentPanelSize
     )
     private var settingsWindowController: NSWindowController?
+
+    // Hardware, cable and Wi-Fi samplers run only while the menu panel or a
+    // settings page that shows them is on screen (see SamplingDemand).
+    private var samplingEnabled = false
+    private var menuPanelVisible = false
+    private var settingsWindowVisible = false
+    private lazy var powerSamplingGate = SamplingDemandGate { [weak self] on in
+        self?.hardware.setPowerSampling(on)
+    }
+    private lazy var cableSamplingGate = SamplingDemandGate { [weak self] on in
+        self?.hardware.setCableSampling(on)
+    }
+    private lazy var wifiSamplingGate = SamplingDemandGate { [weak self] on in
+        if on { self?.wifiSignal.start() } else { self?.wifiSignal.stop() }
+    }
     private var imageToolsWindowController: NSWindowController?
     private let state = FeatureState()
     private let menuBarCustomization = MenuBarCustomizationModel()
@@ -263,13 +278,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         // A rebuilt or updated app must re-register the power helper before
         // launchd will start it again.
         Task { await AuthorizedPowerSettings.shared.refreshStaleRegistration() }
-        hardware.start()
+        samplingEnabled = true
+        observeSamplingDemand()
         displayControl.start()
         brightnessSchedule.start()
         displayControlMenu.start()
         displayControlKeys.start()
         audioRouting.start()
-        wifiSignal.start()
         networkLocation.start()
         focusMode.start()
         observePanelSizeChanges()
@@ -287,6 +302,40 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             logger.error("Failed to start CLI control transport: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    private func observeSamplingDemand() {
+        menuBarPanelController.onVisibilityChange = { [weak self] visible in
+            self?.menuPanelVisible = visible
+            self?.updateSamplingDemand()
+        }
+        menuBarCustomization.$entries
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateSamplingDemand() }
+            .store(in: &cancellables)
+        // The selected settings tab lives in UserDefaults (@AppStorage).
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.updateSamplingDemand() }
+            .store(in: &cancellables)
+        updateSamplingDemand()
+    }
+
+    private func updateSamplingDemand() {
+        guard samplingEnabled else { return }
+        let selectedTab = UserDefaults.standard
+            .string(forKey: SettingsTab.selectedTabDefaultsKey)
+            .flatMap(SettingsTab.init(rawValue:)) ?? .home
+        let demand = SamplingDemand.resolve(
+            panelShown: menuPanelVisible,
+            visibleElements: Set(menuBarCustomization.entries.filter(\.isVisible).map(\.id)),
+            settingsVisible: settingsWindowVisible,
+            settingsTab: selectedTab
+        )
+        powerSamplingGate.update(needed: demand.power)
+        cableSamplingGate.update(needed: demand.cables)
+        wifiSamplingGate.update(needed: demand.wifi)
     }
 
     private func observePanelSizeChanges() {
@@ -344,7 +393,9 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         controlTransport?.stop()
         controlTransport = nil
         screenWipe.stop()
-        duoEffectCoordinator.stop(reason: "已停止")
+        if duoEffectCoordinatorLoaded {
+            duoEffectCoordinator.stop(reason: "已停止")
+        }
         screenshotCoordinator.cancel()
         screenshotPreview.close()
         displayControlKeys.stop()
@@ -353,6 +404,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         awake.stop()
         focusMode.stop()
+        samplingEnabled = false
+        powerSamplingGate.stopNow()
+        cableSamplingGate.stopNow()
+        wifiSamplingGate.stopNow()
         hardware.stop()
         wifiSignal.stop()
         networkLocation.stop()
@@ -466,6 +521,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         settingsWindowController = controller
         controller.showWindow(sender)
         controller.window?.makeKeyAndOrderFront(sender)
+        settingsWindowVisible = true
+        updateSamplingDemand()
     }
 
     @objc private func openImageToolsWindow(_ sender: Any?) {
@@ -522,6 +579,19 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.center()
+
+        // The window is kept (isReleasedWhenClosed = false), so SwiftUI
+        // onDisappear does not fire on close; track visibility here instead.
+        NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.settingsWindowVisible = false
+                self?.updateSamplingDemand()
+            }
+        }
 
         let controller = NSWindowController(window: window)
         controller.shouldCascadeWindows = true

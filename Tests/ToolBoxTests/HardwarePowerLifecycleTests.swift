@@ -166,6 +166,26 @@ final class HardwarePowerLifecycleTests: XCTestCase {
         XCTAssertEqual(model.cpuSamples.compactMap(\.watts), [2])
     }
 
+    func testPowerAndCableSamplingStartAndStopIndependently() async {
+        let powerProvider = ManualChipPowerProvider()
+        let model = HardwareMenuModel(
+            service: HardwareDataService(
+                cableProvider: EmptyCableSnapshotProvider(),
+                chipPowerProvider: powerProvider
+            )
+        )
+        defer { model.stop() }
+
+        model.setCableSampling(true)
+        XCTAssertNil(powerProvider.onUpdate, "cable demand alone must not start power sampling")
+
+        model.setPowerSampling(true)
+        XCTAssertNotNil(powerProvider.onUpdate)
+
+        model.setPowerSampling(false)
+        XCTAssertNil(powerProvider.onUpdate)
+    }
+
     func testPowerSampleIsPublishedWithoutPerStepNotifications() async {
         let powerProvider = ManualChipPowerProvider()
         let model = HardwareMenuModel(
@@ -293,8 +313,7 @@ final class HardwarePowerLifecycleTests: XCTestCase {
                     cableCapability: nil,
                     powerNegotiation: nil,
                     dataTransport: nil,
-                    displayTransport: nil,
-                    rawProperties: [:]
+                    displayTransport: nil
                 )
             ],
             adapter: nil,

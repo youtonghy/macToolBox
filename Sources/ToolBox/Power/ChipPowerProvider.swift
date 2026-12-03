@@ -220,7 +220,11 @@ final class DarwinChipPowerProvider: ChipPowerProviding {
             guard !Task.isCancelled, isCurrentRun(id) else { break }
             publish(snapshot, runID: id)
             do {
-                let seconds = max(interval, 0.25)
+                // IOReport needs two samples for a delta; sampling now runs
+                // only while power is on screen, so take the second one soon
+                // instead of showing "warming up" for a full interval.
+                let warmingUp = snapshot.source == .ioReportEnergyModel && snapshot.status == .warmingUp
+                let seconds = warmingUp ? 0.25 : max(interval, 0.25)
                 try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             } catch {
                 break

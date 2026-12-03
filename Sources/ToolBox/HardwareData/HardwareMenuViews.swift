@@ -67,6 +67,8 @@ struct PowerChartRepresentable: NSViewRepresentable {
 }
 
 final class PowerChartNSView: NSView {
+    /// Samples arrive every second; a larger gap means sampling was paused.
+    static let sampleGapThreshold: TimeInterval = 3
     var title: String = ""
     var samples: [PowerHistoryPoint] = [] {
         didSet { needsDisplay = true }
@@ -189,18 +191,22 @@ final class PowerChartNSView: NSView {
         path.lineWidth = 2.2
         accentColor.setStroke()
 
-        for (index, sample) in valid.enumerated() {
+        var previousTimestamp: Date?
+        for sample in valid {
             let xProgress = CGFloat(sample.0.timeIntervalSince(start) / span)
             let normalized = CGFloat(sample.1 / maxValue)
             let point = NSPoint(
                 x: insetRect.minX + insetRect.width * xProgress,
                 y: insetRect.maxY - insetRect.height * normalized
             )
-            if index == 0 {
+            // Sampling pauses while power is off screen; break the line at
+            // the gap instead of drawing a straight segment across it.
+            if previousTimestamp.map({ sample.0.timeIntervalSince($0) > Self.sampleGapThreshold }) ?? true {
                 path.move(to: point)
             } else {
                 path.line(to: point)
             }
+            previousTimestamp = sample.0
         }
         path.stroke()
 

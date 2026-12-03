@@ -48,73 +48,6 @@ struct CablePortSnapshot: Codable, Equatable, Identifiable, Sendable {
     var powerNegotiation: PowerNegotiationSnapshot?
     var dataTransport: DataTransportSnapshot?
     var displayTransport: DisplayTransportSnapshot?
-    var rawProperties: [String: CablePropertyValue]
-}
-
-enum CablePropertyValue: Codable, Equatable, Sendable {
-    case bool(Bool)
-    case int(Int64)
-    case double(Double)
-    case string(String)
-    case stringArray([String])
-    case data(Data)
-
-    private enum CodingKeys: String, CodingKey {
-        case type
-        case value
-    }
-
-    private enum ValueType: String, Codable {
-        case bool
-        case int
-        case double
-        case string
-        case stringArray
-        case data
-    }
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try container.decode(ValueType.self, forKey: .type)
-        switch type {
-        case .bool:
-            self = .bool(try container.decode(Bool.self, forKey: .value))
-        case .int:
-            self = .int(try container.decode(Int64.self, forKey: .value))
-        case .double:
-            self = .double(try container.decode(Double.self, forKey: .value))
-        case .string:
-            self = .string(try container.decode(String.self, forKey: .value))
-        case .stringArray:
-            self = .stringArray(try container.decode([String].self, forKey: .value))
-        case .data:
-            self = .data(try container.decode(Data.self, forKey: .value))
-        }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        switch self {
-        case let .bool(value):
-            try container.encode(ValueType.bool, forKey: .type)
-            try container.encode(value, forKey: .value)
-        case let .int(value):
-            try container.encode(ValueType.int, forKey: .type)
-            try container.encode(value, forKey: .value)
-        case let .double(value):
-            try container.encode(ValueType.double, forKey: .type)
-            try container.encode(value, forKey: .value)
-        case let .string(value):
-            try container.encode(ValueType.string, forKey: .type)
-            try container.encode(value, forKey: .value)
-        case let .stringArray(value):
-            try container.encode(ValueType.stringArray, forKey: .type)
-            try container.encode(value, forKey: .value)
-        case let .data(value):
-            try container.encode(ValueType.data, forKey: .type)
-            try container.encode(value, forKey: .value)
-        }
-    }
 }
 
 struct PowerAdapterSnapshot: Codable, Equatable, Sendable {
@@ -127,7 +60,6 @@ struct PowerAdapterSnapshot: Codable, Equatable, Sendable {
     var currentMA: Int?
     var adapterID: Int?
     var familyCode: Int?
-    var rawDetails: [String: CablePropertyValue]
 }
 
 struct PowerNegotiationSnapshot: Codable, Equatable, Sendable {

@@ -179,8 +179,7 @@ final class CableDisplayItemTests: XCTestCase {
                     sinkCount: nil,
                     monitors: []
                 )
-                : nil,
-            rawProperties: [:]
+                : nil
         )
     }
 

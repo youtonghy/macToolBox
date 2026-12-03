@@ -13,6 +13,9 @@ final class MenuBarPanelController<Content: View>: NSObject {
     private var globalMonitor: Any?
     private var localMonitor: Any?
     private var isClosing = false
+    /// Called with `true` when the panel starts showing and `false` when it
+    /// closes, including closes triggered by outside clicks.
+    var onVisibilityChange: ((Bool) -> Void)?
 
     init(rootView: Content, panelSize: NSSize) {
         self.preferredPanelSize = panelSize
@@ -68,6 +71,7 @@ final class MenuBarPanelController<Content: View>: NSObject {
     func show(relativeTo button: NSStatusBarButton) {
         anchorButton = button
         isClosing = false
+        onVisibilityChange?(true)
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
         prepareAnchor(button)
@@ -89,6 +93,7 @@ final class MenuBarPanelController<Content: View>: NSObject {
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
         isClosing = false
+        onVisibilityChange?(false)
     }
 
     func updatePanelSize(_ newSize: NSSize) {
