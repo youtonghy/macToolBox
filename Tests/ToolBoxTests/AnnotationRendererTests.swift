@@ -148,6 +148,58 @@ final class AnnotationRendererTests: XCTestCase {
         XCTAssertEqual(try pixel(in: pngImage, x: 10, y: 8), try pixel(in: tiffImage, x: 10, y: 8))
     }
 
+    func testClipboardEncodesTIFFOnlyWhenAReaderAsksForIt() throws {
+        let png = try exportedQuadrantPNG()
+        let pasteboard = NSPasteboard(name: .init("ToolBoxTests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let encodeCount = Counter()
+        let writer = ScreenshotClipboardWriter(tiffEncoder: { data in
+            encodeCount.increment()
+            return ScreenshotClipboardWriter.tiff(fromPNG: data)
+        })
+
+        try writer.write(png: png, to: pasteboard)
+
+        XCTAssertEqual(encodeCount.value, 0, "TIFF must not be encoded eagerly")
+        XCTAssertEqual(pasteboard.data(forType: .png), png)
+        XCTAssertEqual(pasteboard.types?.first, .png, "PNG should be the preferred type")
+        XCTAssertTrue(pasteboard.types?.contains(.tiff) ?? false)
+        XCTAssertEqual(encodeCount.value, 0)
+
+        XCTAssertNotNil(pasteboard.data(forType: .tiff))
+        XCTAssertEqual(encodeCount.value, 1)
+    }
+
+    func testClipboardWriteReplacesPreviousContents() throws {
+        let png = try exportedQuadrantPNG()
+        let pasteboard = NSPasteboard(name: .init("ToolBoxTests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("previous", forType: .string)
+
+        try ScreenshotClipboardWriter().write(png: png, to: pasteboard)
+
+        XCTAssertNil(pasteboard.string(forType: .string))
+        XCTAssertEqual(pasteboard.pasteboardItems?.count, 1)
+    }
+
+    private func exportedQuadrantPNG() throws -> Data {
+        let base = try makeQuadrantImage(width: 12, height: 10)
+        let document = ScreenshotDocument(baseImage: CGImageScreenshotSource(image: base))
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("annotation-clipboard-\(UUID().uuidString).png")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try ScreenshotPNGExporter().export(document: document, to: url)
+        return try Data(contentsOf: url)
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.withLock { count } }
+        func increment() { lock.withLock { count += 1 } }
+    }
+
     func testExporterRequestsNoSourceBandLargerThanConfiguredLimit() throws {
         let source = RecordingImageSource(width: 100, height: 60_000)
         let document = ScreenshotDocument(baseImage: source)
