@@ -49,19 +49,28 @@ final class ClipboardCoordinator: ObservableObject {
         monitoringGeneration += 1 // new session: stale capture tasks become invalid
         lastChangeCount = NSPasteboard.general.changeCount
         captureCurrentPasteboard()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+        let timer = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.checkPasteboardChange()
             }
         }
+        // A changeCount check is cheap and latency-tolerant; allow the system
+        // to coalesce these twice-a-second wakeups with other timers.
+        timer.tolerance = 0.1
+        pollTimer = timer
+        store.startCleanupTimer()
     }
 
     /// Stop monitoring clipboard changes
     func stop() {
         pollTimer?.invalidate()
         pollTimer = nil
+        store.stopCleanupTimer()
         isMonitoring = false
         monitoringGeneration += 1 // drop in-flight capture commits from this session
+        // Turning the feature off should not leave copied text and images
+        // resident in memory for the rest of the app's lifetime.
+        store.clear()
         // A presented panel could still paste after the feature was disabled;
         // closing it also cancels any in-flight permission wait.
         panelController?.close()

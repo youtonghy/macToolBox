@@ -25,6 +25,8 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
     private var renderer: DuoGlassMetalView?
     private var stream: SCStream?
     private var timer: Timer?
+    /// Slow cadence while the lid rests open with the overlay hidden.
+    private var isIdle = false
     private var generation = 0
     private var starting = false
     private var startedAt = Date()
@@ -379,14 +381,33 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
     }
 
     private func resumeRendering() {
+        isIdle = false
+        model.sensor.setPollInterval(DuoEffectPolicy.sensorPollInterval(idle: false))
         renderer?.isPaused = false
+        scheduleUpdateTimer()
+        update()
+    }
+
+    private func scheduleUpdateTimer() {
         timer?.invalidate()
-        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+        let interval = DuoEffectPolicy.updateInterval(idle: isIdle)
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.update() }
         }
+        if isIdle { timer.tolerance = interval * 0.2 }
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
-        update()
+    }
+
+    /// Drops the update loop, sensor polling and Metal drawing to an idle
+    /// cadence while the lid rests open with the overlay hidden, and restores
+    /// full rate as soon as the lid moves.
+    private func setIdle(_ idle: Bool) {
+        guard idle != isIdle, timer != nil else { return }
+        isIdle = idle
+        renderer?.isPaused = idle
+        model.sensor.setPollInterval(DuoEffectPolicy.sensorPollInterval(idle: idle))
+        scheduleUpdateTimer()
     }
 
     private func update() {
@@ -435,6 +456,14 @@ final class DuoEffectCoordinator: NSObject, @preconcurrency SCStreamOutput, SCSt
         if requestedVisible && receivedFrame && renderer.readyForDisplay {
             if !overlay.isVisible { overlay.orderFrontRegardless() }
         } else { overlay.orderOut(nil) }
+        setIdle(DuoEffectPolicy.isIdle(
+            angle: model.sensor.angle,
+            velocity: model.sensor.velocity,
+            endpoint: model.openAngle,
+            remaining: remaining,
+            preview: previewActive,
+            overlayVisible: overlay.isVisible
+        ))
         statusTick += 1
         if statusTick % 30 == 0 {
             let state = overlay.isVisible ? "效果显示中" : "原桌面"

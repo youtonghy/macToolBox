@@ -15,7 +15,6 @@ final class ClipboardStore: ObservableObject {
     init(timeLimit: TimeInterval = 86400, memoryLimit: Int = 50 * 1024 * 1024) {
         self.timeLimit = timeLimit
         self.memoryLimit = memoryLimit
-        startCleanupTimer()
     }
 
     deinit {
@@ -120,13 +119,27 @@ final class ClipboardStore: ObservableObject {
         }
     }
 
-    private func startCleanupTimer() {
-        cleanupTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+    /// Starts the minute expiry sweep. Owned by the coordinator so the timer
+    /// only exists while clipboard monitoring is enabled.
+    func startCleanupTimer() {
+        guard cleanupTimer == nil else { return }
+        cleanupExpiredItems()
+        let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 self?.cleanupExpiredItems()
             }
         }
+        // Expiry is measured in hours; let the system coalesce this wakeup.
+        timer.tolerance = 10
+        cleanupTimer = timer
     }
+
+    func stopCleanupTimer() {
+        cleanupTimer?.invalidate()
+        cleanupTimer = nil
+    }
+
+    var isCleanupTimerRunning: Bool { cleanupTimer != nil }
 
     // MARK: - Accessors
 

@@ -183,7 +183,11 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     let awake = AwakeCoordinator()
     let clipboardCoordinator = ClipboardCoordinator()
     private let duoEffect = DuoEffectModel()
+    /// Set when the lazy coordinator is first created, so turning Duo off
+    /// (including the launch-time apply) does not instantiate it just to stop it.
+    private var duoEffectCoordinatorLoaded = false
     private lazy var duoEffectCoordinator: DuoEffectCoordinator = {
+        duoEffectCoordinatorLoaded = true
         let coordinator = DuoEffectCoordinator(model: duoEffect)
         coordinator.onFailure = { [weak self] in
             // Start failed (no sensor / no permission): turn the toggle back off.
@@ -604,7 +608,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func applyDuo(_ on: Bool) {
         if on {
             duoEffectCoordinator.start()
-        } else {
+        } else if duoEffectCoordinatorLoaded {
             duoEffectCoordinator.stop(reason: "已停止")
         }
     }

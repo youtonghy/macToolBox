@@ -70,8 +70,7 @@ final class SystemFocusModeObserver: FocusModeSystemObserving {
         isRunning = true
         isSleeping = false
         installNotifications()
-        installHealthTimer()
-        refreshAXObserver()
+        updateActiveTracking()
     }
 
     func stop() {
@@ -125,7 +124,28 @@ final class SystemFocusModeObserver: FocusModeSystemObserving {
             name: NSApplication.didChangeScreenParametersNotification
         ) { observer in
             observer.lastMouseDisplayID = nil
+            observer.updateActiveTracking()
             observer.emitChange()
+        }
+    }
+
+    /// Focus mode only dims when more than one display is attached. With a
+    /// single display, keep just the cheap notifications (to notice a second
+    /// display arriving) and skip the health timer, AX observer and global
+    /// mouse monitor, whose synchronous AX IPC runs on the main thread.
+    private var tracksActiveFocus: Bool {
+        isRunning && NSScreen.screens.count > 1
+    }
+
+    private func updateActiveTracking() {
+        if tracksActiveFocus {
+            if healthTimer == nil { installHealthTimer() }
+            refreshAXObserver()
+        } else {
+            healthTimer?.invalidate()
+            healthTimer = nil
+            tearDownAXObserver()
+            removeMouseFallbackMonitoring()
         }
     }
 
@@ -144,20 +164,24 @@ final class SystemFocusModeObserver: FocusModeSystemObserving {
     }
 
     private func installHealthTimer() {
-        let timer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in
+        // Notifications drive normal updates; this only retries incomplete AX
+        // registration and catches missed focus changes, so it can be slow and
+        // coalesced.
+        let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.isRunning, !self.isSleeping else { return }
                 self.refreshAXObserver()
                 self.emitChange()
             }
         }
+        timer.tolerance = 1
         RunLoop.main.add(timer, forMode: .common)
         healthTimer = timer
     }
 
     private func refreshAXObserver() {
         defer { updateMouseFallbackMonitoring() }
-        guard isRunning, !isSleeping, Permissions.isAccessibilityTrusted,
+        guard tracksActiveFocus, !isSleeping, Permissions.isAccessibilityTrusted,
               let frontmostPID = frontmostApplicationPID,
               frontmostPID != ownProcessID else {
             tearDownAXObserver()
@@ -388,7 +412,7 @@ final class SystemFocusModeObserver: FocusModeSystemObserving {
     }
 
     private func updateMouseFallbackMonitoring() {
-        guard isRunning, mouseFallbackIsNeeded else {
+        guard tracksActiveFocus, mouseFallbackIsNeeded else {
             removeMouseFallbackMonitoring()
             return
         }
