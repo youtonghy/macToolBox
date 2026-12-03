@@ -22,6 +22,8 @@ final class ShortcutSettingsModel: ObservableObject {
     @Published private(set) var loadIssue: ShortcutRuleStoreIssue?
     @Published private(set) var issue: ShortcutSettingsIssue?
     @Published private(set) var issueAction: ShortcutActionID?
+    /// Enabled shortcuts the system refused to register at launch.
+    @Published private(set) var registrationFailures: Set<ShortcutActionID> = []
 
     private let save: Save
     private let applyRules: ApplyRules
@@ -47,6 +49,15 @@ final class ShortcutSettingsModel: ObservableObject {
             save: { try store.save($0) },
             applyRules: { try registry.apply(rules: $0) }
         )
+        registrationFailures = registry.failedRegistrations
+        registry.onRegistrationFailuresChange = { [weak self] failures in
+            self?.setRegistrationFailures(failures)
+        }
+    }
+
+    func setRegistrationFailures(_ failures: Set<ShortcutActionID>) {
+        guard registrationFailures != failures else { return }
+        registrationFailures = failures
     }
 
     func rule(for action: ShortcutActionID) -> ShortcutRule? {

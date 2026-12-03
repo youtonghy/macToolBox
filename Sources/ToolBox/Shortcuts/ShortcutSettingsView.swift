@@ -60,7 +60,9 @@ struct ShortcutSettingsView: View {
 
     private func shortcutRow(_ rule: ShortcutRule) -> some View {
         let isRecording = recordingAction == rule.id
-        let rowIssue = model.issueAction == rule.id ? model.issue : nil
+        let rowIssue = model.issueAction == rule.id
+            ? model.issue
+            : (model.registrationFailures.contains(rule.id) ? .systemConflict : nil)
 
         return SettingsInnerCard {
             VStack(alignment: .leading, spacing: 8) {

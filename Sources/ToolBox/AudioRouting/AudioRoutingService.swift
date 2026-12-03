@@ -36,6 +36,15 @@ private struct TerminalRouteFailure {
     let bundleIDs: Set<String>
 }
 
+/// Retry bookkeeping that survives a successful rebuild. `terminalRouteFailures`
+/// is cleared whenever a reconcile restarts the watchdog, so without this a
+/// route the watchdog keeps finding stalled would restart its budget at zero
+/// after every rebuild and loop forever.
+private struct RouteFailureHistory {
+    let retryCount: Int
+    let lastFailureAt: Date
+}
+
 struct PendingTaskOwnership<Key: Hashable> {
     private var nextOwner: UInt64 = 0
     private var owners: [Key: UInt64] = [:]
@@ -94,6 +103,8 @@ final class AudioRoutingService: ObservableObject {
     /// Bounded retry policy for terminal route failures, shared by the activity-edge
     /// fast path (`recoverTerminalRouteIfNeeded`) and the cooldown-driven retry timer.
     private static let terminalRouteRetryLimit = 3
+    /// A route that has gone this long without a new failure gets a fresh retry budget.
+    private static let terminalRouteHealthyResetInterval: TimeInterval = 120
     private let terminalRouteRetryCooldown: TimeInterval
 
     @Published private(set) var rows: [AudioRoutingRow] = []
@@ -144,6 +155,7 @@ final class AudioRoutingService: ObservableObject {
     private var stalledPollCounts: [String: Int] = [:]
     private var captureStalledPollCounts: [String: Int] = [:]
     private var terminalRouteFailures: [String: TerminalRouteFailure] = [:]
+    private var routeFailureHistory: [String: RouteFailureHistory] = [:]
     private var terminalRouteRetryTask: Task<Void, Never>?
     private var pendingRulePersistenceTask: Task<Void, Never>?
     private var pendingVolumeApplyTasks: [String: Task<Void, Never>] = [:]
@@ -538,6 +550,9 @@ final class AudioRoutingService: ObservableObject {
         terminalRouteFailures = terminalRouteFailures.filter { routeID, _ in
             currentRouteIDs.contains(routeID)
         }
+        routeFailureHistory = routeFailureHistory.filter { routeID, _ in
+            currentRouteIDs.contains(routeID)
+        }
         
         // Keep the previous stable route state while the actor applies a new plan.
         // Presentation uses the newest activity snapshot, not this reconcile's captured flags.
@@ -898,12 +913,27 @@ final class AudioRoutingService: ObservableObject {
     ) {
         for (routeID, bundleIDs) in bundleIDsByRouteID {
             let message = messagesByRouteID[routeID] ?? "音频路由异常"
-            let retryCount = terminalRouteFailures[routeID]?.retryCount ?? 0
+            // A failure that follows a recent one counts against the budget even
+            // when a successful rebuild cleared `terminalRouteFailures` in between.
+            let previousRetryCount: Int?
+            if let failure = terminalRouteFailures[routeID] {
+                previousRetryCount = failure.retryCount
+            } else if let history = routeFailureHistory[routeID],
+                      now.timeIntervalSince(history.lastFailureAt) < Self.terminalRouteHealthyResetInterval {
+                previousRetryCount = history.retryCount
+            } else {
+                previousRetryCount = nil
+            }
+            let retryCount = previousRetryCount.map { $0 + 1 } ?? 0
             terminalRouteFailures[routeID] = TerminalRouteFailure(
                 message: message,
                 failedAt: now,
-                retryCount: retryCount + (terminalRouteFailures[routeID] == nil ? 0 : 1),
+                retryCount: retryCount,
                 bundleIDs: bundleIDs
+            )
+            routeFailureHistory[routeID] = RouteFailureHistory(
+                retryCount: retryCount,
+                lastFailureAt: now
             )
         }
     }

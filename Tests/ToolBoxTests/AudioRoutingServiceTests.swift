@@ -1348,6 +1348,43 @@ final class AudioRoutingServiceTests: XCTestCase {
     }
 
     @MainActor
+    func testWatchdogDetectedStallRetriesAreBoundedAcrossRebuilds() async throws {
+        let clock = TestClock(start: Date(timeIntervalSince1970: 5_000))
+        let harness = try makeServiceHarness(
+            volumePercent: 200,
+            isRunningOutput: true,
+            terminalRouteRetryCooldown: 0.05,
+            now: { clock.now }
+        )
+        // Every rebuilt route stalls again; each successful rebuild restarts the
+        // watchdog, which must not hand the route a fresh retry budget.
+        await harness.engine.reportDeadOutputForCurrentPlans()
+        harness.service.start()
+        await harness.engine.waitUntilReconcileCount(1)
+
+        let pollsToStall = AudioRouteDiagnosticsEvaluator.startupGracePollCount
+            + AudioRouteDiagnosticsEvaluator.stallPollCount + 1
+        var countsAfterCycle: [Int] = []
+        for _ in 0..<8 {
+            for _ in 0..<pollsToStall {
+                await harness.service.runDiagnosticsWatchdogTick()
+            }
+            try await Task.sleep(for: .milliseconds(20))
+            clock.advance(by: 0.06)
+            try await Task.sleep(for: .milliseconds(80))
+            countsAfterCycle.append(await harness.engine.reconcileCount())
+        }
+
+        // Initial build, then per failure: one release reconcile, and one retry
+        // rebuild for each of the bounded retries.
+        let finalCount = try XCTUnwrap(countsAfterCycle.last)
+        XCTAssertLessThanOrEqual(finalCount, 8, "reconciles per cycle: \(countsAfterCycle)")
+        XCTAssertEqual(countsAfterCycle[5], finalCount, "retry loop must stop: \(countsAfterCycle)")
+        _ = await harness.service.shutdown()
+        harness.cleanup()
+    }
+
+    @MainActor
     func testCleanupBlockedControllerRecoversAfterMaintenanceCompletes() async throws {
         let native = FakeNativeAudioRouteEngine()
         let recoverySignal = RecoverySignal()
@@ -2204,6 +2241,7 @@ private actor WatchdogAudioRouteEngine: AudioRouteEngineControlling {
     private var reconcileCalls = 0
     private var updateCalls: [[AudioRouteRuntimeParameters]] = []
     private var diagnosticsValue: [AudioRouteDiagnosticsSnapshot] = []
+    private var reportsDeadOutputForCurrentPlans = false
     private var recordedStopReasons: [AudioRouteStopReason] = []
     private var reconcileWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
     private var updateWaiters: [(Int, CheckedContinuation<Void, Never>)] = []
@@ -2280,7 +2318,22 @@ private actor WatchdogAudioRouteEngine: AudioRouteEngineControlling {
     }
 
     func diagnostics() async -> [AudioRouteDiagnosticsSnapshot] {
-        diagnosticsValue
+        guard reportsDeadOutputForCurrentPlans else { return diagnosticsValue }
+        // Every rebuilt route captures audio but its output IOProc never renders.
+        return plans.map {
+            AudioRouteDiagnosticsSnapshot(
+                routeID: $0.id,
+                generation: currentGeneration,
+                captureCallbackCount: 1,
+                captureFrameCount: 512,
+                outputCallbackCount: 0,
+                outputFrameCount: 0
+            )
+        }
+    }
+
+    func reportDeadOutputForCurrentPlans() {
+        reportsDeadOutputForCurrentPlans = true
     }
 
     func stopAll(reason: AudioRouteStopReason) async -> AudioRouteStopReport {
