@@ -195,28 +195,6 @@ private final class IOKitCableReader {
         let supported = readStringArray(service, "TransportsSupported")
         let active = readStringArray(service, "TransportsActive")
         let provisioned = readStringArray(service, "TransportsProvisioned")
-        let rawKeys = [
-            "PortType",
-            "PortTypeDescription",
-            "PortDescription",
-            "PortNumber",
-            "ConnectionActive",
-            "TransportsSupported",
-            "TransportsActive",
-            "TransportsProvisioned",
-            "PlugOrientation",
-            "DisplayPortPinAssignment",
-            "IOAccessoryPowerCurrentLimits",
-            "IOAccessoryUSBActive",
-            "IOAccessoryUSBSuperSpeedActive",
-            "IOAccessoryUSBModeType",
-            "IOAccessoryUSBConnectString",
-            "FeaturesEnabled",
-        ]
-        let raw = Dictionary(uniqueKeysWithValues: rawKeys.compactMap { key in
-            readPropertyValue(service, key).map { (key, $0) }
-        })
-
         let portType = readInt(service, "PortType") ?? defaultPortTypeCode(for: type)
         let join = CableRegistryJoin(
             hpmUUID: hpmControllerUUID(for: service),
@@ -240,8 +218,7 @@ private final class IOKitCableReader {
             cableCapability: nil,
             powerNegotiation: nil,
             dataTransport: nil,
-            displayTransport: nil,
-            rawProperties: raw
+            displayTransport: nil
         )
 
         return PortRecord(port: port, join: join)
@@ -493,10 +470,6 @@ private final class IOKitCableReader {
             return nil
         }
 
-        let raw = Dictionary(uniqueKeysWithValues: info.compactMap { key, value in
-            propertyValue(from: value).map { (key, $0) }
-        })
-
         return PowerAdapterSnapshot(
             name: trimmedString(info["Name"]),
             manufacturer: trimmedString(info["Manufacturer"]),
@@ -506,8 +479,7 @@ private final class IOKitCableReader {
             voltageMV: intValue(info["AdapterVoltage"]),
             currentMA: intValue(info["Current"]),
             adapterID: intValue(info["AdapterID"]),
-            familyCode: intValue(info["FamilyCode"]),
-            rawDetails: raw
+            familyCode: intValue(info["FamilyCode"])
         )
     }
 
@@ -656,10 +628,6 @@ private extension IOKitCableReader {
 
     func readDictionary(_ service: io_service_t, _ key: String) -> [String: Any] {
         dictionaryValue(readProperty(service, key))
-    }
-
-    func readPropertyValue(_ service: io_service_t, _ key: String) -> CablePropertyValue? {
-        propertyValue(from: readProperty(service, key))
     }
 
     func hpmControllerUUID(for service: io_service_t) -> String? {
@@ -1009,30 +977,6 @@ private extension IOKitCableReader {
             return converted
         }
         return [:]
-    }
-
-    func propertyValue(from value: Any?) -> CablePropertyValue? {
-        if let bool = value as? Bool {
-            return .bool(bool)
-        }
-        if let number = value as? NSNumber {
-            let objcType = String(cString: number.objCType)
-            if objcType == "c" || objcType == "B" {
-                return .bool(number.boolValue)
-            }
-            return .int(number.int64Value)
-        }
-        if let string = value as? String {
-            return .string(string)
-        }
-        if let data = value as? Data {
-            return .data(data)
-        }
-        let strings = stringArrayValue(value)
-        if !strings.isEmpty {
-            return .stringArray(strings)
-        }
-        return nil
     }
 }
 

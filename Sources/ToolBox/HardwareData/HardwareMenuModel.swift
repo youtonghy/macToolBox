@@ -116,8 +116,13 @@ final class HardwareMenuModel: ObservableObject {
     private let logger = Logger(subsystem: "ToolBox", category: "HardwareMenu")
     private let historyWindow: TimeInterval = 5 * 60
     private var cableTask: Task<Void, Never>?
-    private var started = false
-    private var sessionID: UInt64 = 0
+    private var powerStarted = false
+    private var cableStarted = false
+    private var powerSessionID: UInt64 = 0
+    private var cableSessionID: UInt64 = 0
+    /// Each tick walks the IORegistry for every port class; cable state is
+    /// read only while it is on screen, and 2 s is plenty for plug changes.
+    static let cableSampleInterval: TimeInterval = 2.0
 
     init(service: HardwareDataService = .shared) {
         self.service = service
@@ -142,42 +147,65 @@ final class HardwareMenuModel: ObservableObject {
         return "当前连接中的 PD / 数据 / 显示链路"
     }
 
+    /// Starts both power and cable sampling.
     func start() {
-        guard !started else { return }
-        started = true
-        sessionID &+= 1
-        let currentSessionID = sessionID
+        setPowerSampling(true)
+        setCableSampling(true)
+    }
 
+    /// Power and cable sampling run independently so each only runs while
+    /// something on screen shows it (see `SamplingDemandGate`).
+    func setPowerSampling(_ enabled: Bool) {
+        guard enabled != powerStarted else { return }
+        powerStarted = enabled
+        powerSessionID &+= 1
+        guard enabled else {
+            service.stopChipPower()
+            return
+        }
+        let currentSessionID = powerSessionID
         service.startChipPower(interval: 1.0) { [weak self] snapshot in
             Task { @MainActor in
                 guard let self,
-                      self.started,
-                      self.sessionID == currentSessionID else {
+                      self.powerStarted,
+                      self.powerSessionID == currentSessionID else {
                     return
                 }
                 self.ingestPower(snapshot)
             }
         }
+    }
+
+    func setCableSampling(_ enabled: Bool) {
+        guard enabled != cableStarted else { return }
+        cableStarted = enabled
+        cableSessionID &+= 1
+        cableTask?.cancel()
+        cableTask = nil
+        guard enabled else { return }
+        let currentSessionID = cableSessionID
 
         cableTask = Task { [weak self] in
             guard let self else { return }
             do {
                 let initial = try await service.cableSnapshot()
                 await MainActor.run {
-                    guard self.started, self.sessionID == currentSessionID else { return }
+                    guard self.cableStarted, self.cableSessionID == currentSessionID else { return }
                     self.ingestCable(initial)
                 }
 
-                for try await snapshot in service.cableSnapshots(interval: 1.0) {
+                for try await snapshot in service.cableSnapshots(interval: Self.cableSampleInterval) {
                     await MainActor.run {
-                        guard self.started, self.sessionID == currentSessionID else { return }
+                        guard self.cableStarted, self.cableSessionID == currentSessionID else { return }
                         self.ingestCable(snapshot)
                     }
                 }
+            } catch is CancellationError {
+                return
             } catch {
                 logger.error("Cable sampling failed: \(error.localizedDescription, privacy: .public)")
                 await MainActor.run {
-                    guard self.started, self.sessionID == currentSessionID else { return }
+                    guard self.cableStarted, self.cableSessionID == currentSessionID else { return }
                     self.cableItems = []
                     self.powerAdapterGroup = nil
                 }
@@ -194,11 +222,8 @@ final class HardwareMenuModel: ObservableObject {
     }
 
     func stop() {
-        started = false
-        sessionID &+= 1
-        cableTask?.cancel()
-        cableTask = nil
-        service.stopChipPower()
+        setPowerSampling(false)
+        setCableSampling(false)
     }
 
     func toggleDisplayMode(for metric: PowerMetricKind) {

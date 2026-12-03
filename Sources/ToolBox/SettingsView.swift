@@ -1,7 +1,11 @@
 import ServiceManagement
 import SwiftUI
 
-private enum SettingsTab: String, CaseIterable, Identifiable {
+enum SettingsTab: String, CaseIterable, Identifiable {
+    /// UserDefaults key of the selected settings tab; also read by
+    /// AppDelegate to decide which background samplers the window needs.
+    static let selectedTabDefaultsKey = "settings.selectedTab"
+
     case home
     case customization
     case cables
@@ -135,7 +139,7 @@ struct SettingsView: View {
     @ObservedObject var updater: AppUpdateCoordinator
     @ObservedObject var launchAtLogin: LaunchAtLoginController
     @EnvironmentObject private var featureState: FeatureState
-    @AppStorage("settings.selectedTab") private var selectedTab = SettingsTab.home.rawValue
+    @AppStorage(SettingsTab.selectedTabDefaultsKey) private var selectedTab = SettingsTab.home.rawValue
 
     private var currentTab: SettingsTab {
         SettingsTab(rawValue: selectedTab) ?? .home
