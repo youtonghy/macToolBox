@@ -228,3 +228,13 @@
 "保持不变" = "Keep unchanged";
 "位置不存在" = "Location missing";
 "删除规则" = "Delete rule";
+
+/* Screenshot failures */
+"好" = "OK";
+"无法截图" = "Couldn't Take Screenshot";
+"ToolBox 没有屏幕录制权限。请在系统设置中允许 ToolBox 录制屏幕，然后重试。" = "ToolBox doesn't have Screen Recording permission. Allow ToolBox to record the screen in System Settings, then try again.";
+"已连接显示器的总分辨率过高，无法冻结截图画面。" = "The connected displays' combined resolution is too high to freeze the screen for a screenshot.";
+"截图时显示器布局发生了变化，请重试。" = "The display arrangement changed while taking the screenshot. Try again.";
+"截图失败，请重试。" = "The screenshot failed. Try again.";
+"滚动截图失败" = "Scrolling Capture Failed";
+"请确认所选区域完全位于同一个窗口内，且该窗口保持在前台，然后重试。" = "Make sure the selected area lies entirely inside one window and that the window stays in front, then try again.";

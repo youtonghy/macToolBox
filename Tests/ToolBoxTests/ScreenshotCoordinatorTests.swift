@@ -180,10 +180,14 @@ final class ScreenshotCoordinatorTests: XCTestCase {
     func testScrollModeSelectionStartsLongCaptureInsteadOfEditorHandoff() async throws {
         let overlay = FakeOverlay()
         var handedOff: CGImage?
+        var sessionEndedCount = 0
+        var failures: [ScreenshotCoordinatorError] = []
         let coordinator = ScreenshotCoordinator(
             permission: FakePermission(granted: true),
             captureProvider: FakeCaptureProvider(result: .success([try frame()])),
             overlay: overlay,
+            onSelectionSessionEnded: { sessionEndedCount += 1 },
+            onFailure: { failures.append($0) },
             editorHandoff: { handedOff = $0 }
         )
         await coordinator.startRegionCapture()
@@ -198,6 +202,79 @@ final class ScreenshotCoordinatorTests: XCTestCase {
         XCTAssertNil(handedOff)
         XCTAssertEqual(coordinator.state, .idle)
         XCTAssertEqual(coordinator.lastError, .longCaptureFailed)
+        // No containing window resolves, so the scroll target cannot be
+        // built while the frozen overlay is still up: it must be torn down.
+        XCTAssertEqual(overlay.closeCount, 1)
+        XCTAssertEqual(coordinator.frozenFrameCount, 0)
+        XCTAssertEqual(sessionEndedCount, 1)
+        XCTAssertEqual(failures, [.longCaptureFailed])
+
+        // The coordinator is usable again afterwards.
+        await coordinator.startRegionCapture()
+        XCTAssertEqual(coordinator.state, .selecting)
+        XCTAssertEqual(overlay.showCount, 2)
+    }
+
+    func testFailureCallbackReportsPermissionAndCaptureErrorsButNotCancel() async throws {
+        var failures: [ScreenshotCoordinatorError] = []
+        let denied = ScreenshotCoordinator(
+            permission: FakePermission(granted: false, requestResult: false),
+            captureProvider: FakeCaptureProvider(result: .success([])),
+            overlay: FakeOverlay(),
+            onFailure: { failures.append($0) }
+        )
+        await denied.startRegionCapture()
+
+        let budget = ScreenshotCoordinator(
+            permission: FakePermission(granted: true),
+            captureProvider: FakeCaptureProvider(result: .failure(.frozenFrameBudgetExceeded)),
+            overlay: FakeOverlay(),
+            onFailure: { failures.append($0) }
+        )
+        await budget.startRegionCapture()
+
+        let overlay = FakeOverlay()
+        let cancelled = ScreenshotCoordinator(
+            permission: FakePermission(granted: true),
+            captureProvider: FakeCaptureProvider(result: .success([try frame()])),
+            overlay: overlay,
+            onFailure: { failures.append($0) }
+        )
+        await cancelled.startRegionCapture()
+        overlay.send(.confirm)
+        await Task.yield()
+        cancelled.cancel()
+
+        XCTAssertEqual(failures, [.permissionDenied, .capture(.frozenFrameBudgetExceeded)])
+    }
+
+    func testOpenPermissionSettingsForwardsToPermissionProvider() {
+        let permission = FakePermission(granted: false, requestResult: false)
+        let coordinator = ScreenshotCoordinator(
+            permission: permission,
+            captureProvider: FakeCaptureProvider(result: .success([])),
+            overlay: FakeOverlay()
+        )
+        coordinator.openPermissionSettings()
+        XCTAssertEqual(permission.openSettingsCount, 1)
+    }
+
+    func testFailureMessagesSkipSelectionErrorsAndOfferSettingsOnlyForPermission() {
+        XCTAssertNil(ScreenshotFailureMessage.make(for: .selection(.emptySelection)))
+        XCTAssertEqual(ScreenshotFailureMessage.make(for: .permissionDenied)?.offersPermissionSettings, true)
+        for error: ScreenshotCoordinatorError in [
+            .capture(.frozenFrameBudgetExceeded),
+            .capture(.displayTopologyChanged),
+            .capture(.shareableContentUnavailable),
+            .overlay,
+            .composition(.bitmapContextUnavailable),
+            .longCaptureFailed,
+        ] {
+            let message = ScreenshotFailureMessage.make(for: error)
+            XCTAssertNotNil(message)
+            XCTAssertEqual(message?.offersPermissionSettings, false)
+            XCTAssertFalse(message?.message.isEmpty ?? true)
+        }
     }
 
     func testCaptureFailureAndCancelCleanUpIdempotently() async throws {
@@ -271,7 +348,8 @@ final class ScreenshotCoordinatorTests: XCTestCase {
     init(granted: Bool, requestResult: Bool = true) { self.granted = granted; self.requestResult = requestResult }
     var state: ScreenCapturePermissionState { granted ? .granted : .denied }
     func requestAccess() -> Bool { requestResult }
-    func openSettings() {}
+    var openSettingsCount = 0
+    func openSettings() { openSettingsCount += 1 }
 }
 
 @MainActor private final class FakeCaptureProvider: ScreenCaptureProviding {

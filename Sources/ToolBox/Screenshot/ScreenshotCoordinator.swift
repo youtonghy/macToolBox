@@ -14,6 +14,9 @@ final class ScreenshotCoordinator {
     /// Invoked when the hover/selection phase ends, so providers can release
     /// per-session state (e.g. restore accessibility opt-in attributes).
     private let onSelectionSessionEnded: () -> Void
+    /// Invoked when a capture attempt fails in a way the user should hear
+    /// about (not for cancellation or in-session selection mistakes).
+    private let onFailure: (ScreenshotCoordinatorError) -> Void
     private let targetActivator: ScrollTargetActivating
     private let scrollControls: ScrollCaptureControlController
     private var frames: [DisplayCaptureFrame] = []
@@ -40,6 +43,7 @@ final class ScreenshotCoordinator {
         candidateResolver: ScreenshotCandidateResolver? = nil,
         windowCandidateResolver: ScreenshotWindowCandidateResolver? = nil,
         onSelectionSessionEnded: @escaping () -> Void = {},
+        onFailure: @escaping (ScreenshotCoordinatorError) -> Void = { _ in },
         targetActivator: ScrollTargetActivating? = nil,
         scrollControls: ScrollCaptureControlController? = nil,
         bringEditorForward: @escaping () -> Void = {},
@@ -53,6 +57,7 @@ final class ScreenshotCoordinator {
         self.candidateResolver = candidateResolver
         self.windowCandidateResolver = windowCandidateResolver
         self.onSelectionSessionEnded = onSelectionSessionEnded
+        self.onFailure = onFailure
         self.targetActivator = targetActivator ?? WorkspaceScrollTargetActivation()
         self.scrollControls = scrollControls ?? ScrollCaptureControlController()
         self.bringEditorForward = bringEditorForward
@@ -142,6 +147,12 @@ final class ScreenshotCoordinator {
             overlay.close(cancelled: true)
         }
         state = .idle
+    }
+
+    /// Opens the Screen Recording pane so the user can grant access after a
+    /// `.permissionDenied` failure.
+    func openPermissionSettings() {
+        permission.openSettings()
     }
 
     func previewClosed() {
@@ -295,13 +306,24 @@ final class ScreenshotCoordinator {
 
     private func finishLongCaptureFailure(generation sessionGeneration: UInt64, reportError: Bool) {
         guard generation == sessionGeneration else { return }
+        if state == .selecting {
+            // Failed before handing off to the scroll session (e.g. the
+            // selection is not inside one window): the frozen overlay is
+            // still up and still owns the frames.
+            frames.removeAll()
+            endSelectionSession()
+            selectionState = .empty
+            hoveredCandidates = []
+            hoveredCandidateIndex = 0
+            overlay.close(cancelled: false)
+        }
         scrollControls.close()
         scrollCoordinator = nil
         scrollTask = nil
         targetRestoration?.restore()
         targetRestoration = nil
         state = .idle
-        if reportError { lastError = .longCaptureFailed }
+        if reportError { report(.longCaptureFailed) }
     }
 
     private func confirmSelection() throws {
@@ -371,7 +393,7 @@ final class ScreenshotCoordinator {
         endSelectionSession()
         overlay.close(cancelled: false)
         state = .idle
-        lastError = error
+        report(error)
     }
 
     private func fail(_ error: ScreenshotCoordinatorError) {
@@ -379,7 +401,12 @@ final class ScreenshotCoordinator {
         endSelectionSession()
         selectionState = .empty
         state = .idle
+        report(error)
+    }
+
+    private func report(_ error: ScreenshotCoordinatorError) {
         lastError = error
+        onFailure(error)
     }
 }
 
