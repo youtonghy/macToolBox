@@ -7,6 +7,7 @@ import ToolBoxControlProtocol
 final class ToolBoxControlTransport {
     private let configuration: ToolBoxControlTransportConfiguration
     private let handler: ToolBoxControlRequestHandling
+    private let injectedIdentityVerifier: ToolBoxControlClientIdentityVerifier?
     private var endpointStore: ToolBoxControlEndpointStore?
     private var serverDescriptor: Int32 = -1
     private var acceptWorker: DispatchWorkItem?
@@ -16,10 +17,12 @@ final class ToolBoxControlTransport {
 
     init(
         configuration: ToolBoxControlTransportConfiguration = ToolBoxControlTransportConfiguration(),
-        handler: ToolBoxControlRequestHandling
+        handler: ToolBoxControlRequestHandling,
+        identityVerifier: ToolBoxControlClientIdentityVerifier? = nil
     ) {
         self.configuration = configuration
         self.handler = handler
+        self.injectedIdentityVerifier = identityVerifier
     }
 
     convenience init(
@@ -35,7 +38,7 @@ final class ToolBoxControlTransport {
     func start() throws {
         guard serverDescriptor == -1 else { throw ToolBoxControlTransportError.alreadyRunning }
 
-        let verifier = try ToolBoxControlClientIdentityVerifier(
+        let verifier = try injectedIdentityVerifier ?? ToolBoxControlClientIdentityVerifier(
             expectedHelperURL: configuration.expectedHelperURL
         )
         let endpointStore = ToolBoxControlEndpointStore(
@@ -67,6 +70,7 @@ final class ToolBoxControlTransport {
             try Self.bindAndListen(descriptor: descriptor, socketURL: socketURL)
             let sessionStore = self.sessionStore
             let maximumRequestBytes = configuration.maximumRequestBytes
+            let sessionIOTimeoutSeconds = configuration.sessionIOTimeoutSeconds
             let requestHandler = handler
             let acceptCancellation = ToolBoxControlAcceptCancellation()
             cancellation = acceptCancellation
@@ -75,6 +79,7 @@ final class ToolBoxControlTransport {
                     descriptor: descriptor,
                     identityVerifier: verifier,
                     maximumRequestBytes: maximumRequestBytes,
+                    sessionIOTimeoutSeconds: sessionIOTimeoutSeconds,
                     handler: requestHandler,
                     sessionStore: sessionStore,
                     cancellation: acceptCancellation
@@ -127,6 +132,7 @@ final class ToolBoxControlTransport {
         descriptor serverDescriptor: Int32,
         identityVerifier: ToolBoxControlClientIdentityVerifier,
         maximumRequestBytes: Int,
+        sessionIOTimeoutSeconds: Int,
         handler: ToolBoxControlRequestHandling,
         sessionStore: ToolBoxControlSessionStore,
         cancellation: ToolBoxControlAcceptCancellation
@@ -135,13 +141,25 @@ final class ToolBoxControlTransport {
         while !cancellation.isCancelled {
             let descriptor = accept(serverDescriptor, nil, nil)
             if descriptor < 0 {
-                if errno == EINTR {
-                    continue
-                }
+                let acceptError = errno
                 if cancellation.isCancelled {
                     return
                 }
-                return
+                switch acceptError {
+                case EINTR, ECONNABORTED:
+                    continue
+                case EMFILE, ENFILE, ENOBUFS, ENOMEM:
+                    // Transient resource exhaustion: back off instead of
+                    // spinning, but keep the CLI service alive.
+                    logger.error("CLI accept failed temporarily: \(String(cString: strerror(acceptError)), privacy: .public)")
+                    usleep(Self.acceptBackoffMicroseconds)
+                    continue
+                default:
+                    // EBADF/EINVAL etc. mean the listening socket itself is
+                    // gone; retrying would spin.
+                    logger.fault("CLI accept loop stopped: \(String(cString: strerror(acceptError)), privacy: .public)")
+                    return
+                }
             }
 
             let acceptedFlags = fcntl(descriptor, F_GETFL)
@@ -153,28 +171,21 @@ final class ToolBoxControlTransport {
                 continue
             }
 
-            var peerPID: Int32 = 0
-            var peerPIDLength = socklen_t(MemoryLayout<Int32>.size)
-            let pidResult = getsockopt(
-                descriptor,
-                SOL_LOCAL,
-                LOCAL_PEEREPID,
-                &peerPID,
-                &peerPIDLength
-            )
-            var peerUID: uid_t = 0
-            var peerGID: gid_t = 0
-            let credentialResult = getpeereid(descriptor, &peerUID, &peerGID)
-            guard pidResult == 0, credentialResult == 0 else {
-                logger.error("Rejected CLI connection: pidResult=\(pidResult), credentialResult=\(credentialResult), errno=\(errno)")
+            guard let peer = ToolBoxControlPeerIdentity.read(fromSocket: descriptor) else {
+                logger.error("Rejected CLI connection: peer credentials unavailable, errno=\(errno)")
                 close(descriptor)
                 continue
             }
-            guard identityVerifier.accepts(
-                processIdentifier: peerPID,
-                effectiveUserIdentifier: peerUID
-            ) else {
-                logger.error("Rejected CLI identity: pid=\(peerPID), uid=\(peerUID)")
+            let peerPID = peer.processIdentifier
+            let peerUID = peer.effectiveUserIdentifier
+            let decision = identityVerifier.evaluate(peer)
+            guard decision.isAccepted else {
+                logger.error("Rejected CLI identity: pid=\(peerPID), uid=\(peerUID), reason=\(String(describing: decision), privacy: .public)")
+                close(descriptor)
+                continue
+            }
+            guard Self.setIOTimeout(sessionIOTimeoutSeconds, on: descriptor) else {
+                logger.error("Rejected CLI connection: unable to set socket timeouts, errno=\(errno)")
                 close(descriptor)
                 continue
             }
@@ -193,6 +204,19 @@ final class ToolBoxControlTransport {
             sessionStore.insert(sessionID, session)
             session.start()
         }
+    }
+
+    /// Applied to accepted sockets only, so it bounds the request read and the
+    /// response write. Handler work (e.g. image batches) runs between them
+    /// and is not limited. The CLI writes its request right after
+    /// connecting, so a peer that stays silent longer is stalled or hostile.
+    private nonisolated static let acceptBackoffMicroseconds: useconds_t = 100_000
+
+    private nonisolated static func setIOTimeout(_ seconds: Int, on descriptor: Int32) -> Bool {
+        var timeout = timeval(tv_sec: seconds, tv_usec: 0)
+        let length = socklen_t(MemoryLayout<timeval>.size)
+        return setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &timeout, length) == 0
+            && setsockopt(descriptor, SOL_SOCKET, SO_SNDTIMEO, &timeout, length) == 0
     }
 
     private static func bindAndListen(descriptor: Int32, socketURL: URL) throws {

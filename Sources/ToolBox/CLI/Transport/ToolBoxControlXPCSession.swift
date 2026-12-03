@@ -9,6 +9,7 @@ final class ToolBoxControlXPCSession: @unchecked Sendable {
     private enum FrameError: Error {
         case tooLarge
         case closed
+        case timedOut
         case io
     }
 
@@ -108,6 +109,9 @@ final class ToolBoxControlXPCSession: @unchecked Sendable {
                 .requestTooLarge(maximumBytes: maximumRequestBytes),
                 "unknown"
             ))
+        } catch FrameError.timedOut {
+            logger.error("CLI request read timed out")
+            finish(makeFailureData(.invalidRequest, "unknown"))
         } catch {
             logger.error("CLI session read failed: \(String(describing: error), privacy: .public)")
             finish(makeFailureData(.invalidRequest, "unknown"))
@@ -177,6 +181,10 @@ final class ToolBoxControlXPCSession: @unchecked Sendable {
                     count - offset
                 )
                 if readCount < 0, errno == EINTR { continue }
+                if readCount < 0, errno == EAGAIN || errno == EWOULDBLOCK {
+                    // SO_RCVTIMEO set by the transport expired.
+                    throw FrameError.timedOut
+                }
                 guard readCount > 0 else {
                     throw FrameError.closed
                 }
