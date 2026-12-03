@@ -80,7 +80,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private let screenshotWindowProvider = WindowRegionProvider()
     private lazy var screenshotAXProvider = AXRegionProvider()
     private let screenshotPreview = ScreenshotPreviewController()
-    private lazy var screenshotCoordinator = ScreenshotCoordinator(
+    private lazy var screenshotCoordinator: ScreenshotCoordinator = ScreenshotCoordinator(
         permission: ScreenCapturePermission(),
         captureProvider: ScreenCaptureProvider(),
         overlay: ScreenshotSelectionOverlayManager(),
@@ -110,6 +110,21 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             // Leave target applications exactly as we found them: undo any
             // accessibility opt-in attributes we enabled during this session.
             self?.screenshotAXProvider.restoreActivatedApplications()
+        },
+        onFailure: { [weak self] error in
+            guard let failure = ScreenshotFailureMessage.make(for: error) else { return }
+            // Present after the coordinator finishes unwinding: the alert
+            // runs a modal loop.
+            DispatchQueue.main.async {
+                AppAlert.show(
+                    title: failure.title,
+                    message: failure.message,
+                    primaryButton: failure.offersPermissionSettings
+                        ? (L10n.string("打开系统设置"), { self?.screenshotCoordinator.openPermissionSettings() })
+                        : nil,
+                    secondaryButtonTitle: L10n.string("好")
+                )
+            }
         },
         bringEditorForward: { [weak self] in self?.screenshotPreview.bringForward() },
         editorHandoff: { [weak self] image in self?.screenshotPreview.show(image: image) },
