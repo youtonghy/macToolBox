@@ -19,8 +19,16 @@ struct DisplayControlValueStore {
         self.brightnessMemory = brightnessMemory
     }
 
-    func value(for key: DisplayControlValueKey) -> DisplayControlValue {
-        values[key] ?? Self.fallbackValue(kind: key.kind)
+    /// The last value read from or written to the display, or nil when the
+    /// current value is unknown (no successful read or write yet).
+    func value(for key: DisplayControlValueKey) -> DisplayControlValue? {
+        values[key]
+    }
+
+    /// Range used to quantize a write: the known value's range, or the MCCS
+    /// conventional range before the display has reported its own.
+    private func writeBaseline(for key: DisplayControlValueKey) -> DisplayControlValue {
+        values[key] ?? Self.unobservedValue(kind: key.kind)
     }
 
     mutating func recordObserved(
@@ -63,10 +71,13 @@ struct DisplayControlValueStore {
             )
         }
 
-        if key.kind == .brightness,
+        // Brightness this app last set or read on the same physical display
+        // stands in for an unreadable value; nothing else is assumed.
+        if values[key] == nil,
+           key.kind == .brightness,
            let identity,
            let remembered = brightnessMemory.load(for: identity) {
-            values[key] = Self.fallbackValue(kind: key.kind, normalized: remembered)
+            values[key] = Self.unobservedValue(kind: key.kind, normalized: remembered)
         }
 
         return DisplayControlCapability(
@@ -85,7 +96,7 @@ struct DisplayControlValueStore {
             return normalized >= 0.5 ? 1 : 2
         }
 
-        let current = value(for: key)
+        let current = writeBaseline(for: key)
         guard current.rawMaximum > current.rawMinimum else {
             throw DisplayControlError.invalidRange(
                 minimum: current.rawMinimum,
@@ -142,7 +153,9 @@ struct DisplayControlValueStore {
                 rememberBrightness(normalized, for: identity)
             }
         }
-        return value(for: key)
+        // A skipped write implies an earlier recorded write, so the value is
+        // known here; the baseline only guards the unreachable case.
+        return values[key] ?? writeBaseline(for: key)
     }
 
     mutating func recordSuccessfulWrite(
@@ -151,7 +164,7 @@ struct DisplayControlValueStore {
         for key: DisplayControlValueKey,
         identity: DisplayBrightnessMemoryIdentity? = nil
     ) {
-        var value = value(for: key)
+        var value = writeBaseline(for: key)
         value.timestamp = Date()
         value.rawCurrent = rawValue
         value.normalized = normalized
@@ -181,40 +194,25 @@ struct DisplayControlValueStore {
         }
     }
 
-    private static func fallbackValue(
+    /// A value on the MCCS conventional range (0...100, mute 0...2) for a
+    /// display that has not reported its own. Used to quantize writes and to
+    /// carry remembered brightness; never presented as a fresh reading.
+    private static func unobservedValue(
         kind: DisplayControlKind,
-        normalized rememberedValue: Double? = nil
+        normalized: Double = 0
     ) -> DisplayControlValue {
-        let current: UInt16
-        let maximum: UInt16
-        switch kind {
-        case .brightness:
-            current = 100
-            maximum = 100
-        case .contrast:
-            current = 75
-            maximum = 100
-        case .volume:
-            current = 12
-            maximum = 100
-        case .mute:
-            current = 2
-            maximum = 2
-        }
-
-        let normalized = kind == .mute
-            ? 0
-            : min(max(rememberedValue ?? Double(current) / Double(maximum), 0), 1)
-        let rememberedCurrent = UInt16(
-            min(max((normalized * Double(maximum)).rounded(), 0), Double(maximum))
-        )
+        let maximum: UInt16 = kind == .mute ? 2 : 100
+        let clamped = kind == .mute ? 0 : min(max(normalized, 0), 1)
+        let raw = kind == .mute
+            ? 2
+            : UInt16(min(max((clamped * Double(maximum)).rounded(), 0), Double(maximum)))
         return DisplayControlValue(
             kind: kind,
             timestamp: Date(),
-            rawCurrent: rememberedValue == nil ? current : rememberedCurrent,
+            rawCurrent: raw,
             rawMinimum: 0,
             rawMaximum: maximum,
-            normalized: normalized
+            normalized: clamped
         )
     }
 }

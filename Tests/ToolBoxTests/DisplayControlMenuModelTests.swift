@@ -284,6 +284,68 @@ final class DisplayControlMenuModelTests: XCTestCase {
         XCTAssertNil(model.presetErrorText)
     }
 
+    func testUnknownWritableValueShowsPlaceholderAndStaysEnabled() throws {
+        let unknown = DisplayControlSnapshot(
+            timestamp: Date(),
+            displays: [
+                DisplayControlDisplay(
+                    id: 42,
+                    name: "Unreadable Display",
+                    vendorNumber: nil,
+                    modelNumber: nil,
+                    serialNumber: nil,
+                    isBuiltIn: false,
+                    isVirtual: false,
+                    supportsHardwareDDC: true,
+                    backendName: "Test DDC",
+                    unavailableReason: nil,
+                    controls: [
+                        DisplayControlCapability(
+                            kind: .contrast,
+                            status: .writeOnly,
+                            value: nil,
+                            unavailableReason: "value unavailable"
+                        ),
+                    ]
+                ),
+            ]
+        )
+        let service = DisplayControlService(
+            provider: RecordingDisplayControlProvider(snapshot: unknown),
+            timing: .immediateForTests
+        )
+        service.setSnapshotForTesting(unknown)
+        let model = DisplayControlMenuModel(service: service)
+        model.start()
+
+        let contrast = try XCTUnwrap(model.sliderItems.first(where: { $0.kind == .contrast }))
+        XCTAssertEqual(contrast.percentText, "--")
+        XCTAssertTrue(contrast.isEnabled)
+
+        model.setValue(kind: .contrast, value: 0.3)
+        let written = try XCTUnwrap(model.sliderItems.first(where: { $0.kind == .contrast }))
+        XCTAssertEqual(written.percentText, "30%")
+    }
+
+    func testValueThatBecomesUnknownIsNotPresentedFromStaleState() throws {
+        let service = DisplayControlService(
+            provider: RecordingDisplayControlProvider(snapshot: Self.snapshot),
+            timing: .immediateForTests
+        )
+        service.setSnapshotForTesting(Self.snapshot)
+        XCTAssertEqual(try XCTUnwrap(service.presentedValue(displayID: 42, kind: .brightness)), 0.5, accuracy: 0.0001)
+
+        var unknown = Self.snapshot
+        unknown.displays[0].controls[0].value = nil
+        service.setSnapshotForTesting(unknown)
+        let model = DisplayControlMenuModel(service: service)
+        model.start()
+
+        XCTAssertNil(service.presentedValue(displayID: 42, kind: .brightness))
+        let brightness = try XCTUnwrap(model.sliderItems.first(where: { $0.kind == .brightness }))
+        XCTAssertEqual(brightness.percentText, "--")
+    }
+
     private static let snapshot = DisplayControlSnapshot(
         timestamp: Date(),
         displays: [

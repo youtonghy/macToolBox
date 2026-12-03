@@ -95,7 +95,7 @@ final class DisplayControlValueStoreTests: XCTestCase {
                         return XCTFail("ramp \(startRaw) -> \(targetRaw) did not converge")
                     }
                 }
-                XCTAssertEqual(store.value(for: key).rawCurrent, UInt16(targetRaw))
+                XCTAssertEqual(store.value(for: key)?.rawCurrent, UInt16(targetRaw))
             }
         }
     }
@@ -124,7 +124,7 @@ final class DisplayControlValueStoreTests: XCTestCase {
         _ = try store.applyWrite(normalized: 0.3, for: key, force: false) { _ in true }
 
         XCTAssertThrowsError(try store.applyWrite(normalized: 0.6, for: key, force: false) { _ in false })
-        XCTAssertEqual(store.value(for: key).rawCurrent, 30)
+        XCTAssertEqual(store.value(for: key)?.rawCurrent, 30)
     }
 
     func testRememberedBrightnessRestoresAcrossTransientDisplayIDs() throws {
@@ -181,13 +181,12 @@ final class DisplayControlValueStoreTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(memory.load(for: identity)), 0.62, accuracy: 0.0001)
     }
 
-    func testFallbacksMatchWriteOnlyDefaults() {
+    func testUnobservedValuesAreUnknown() {
         let store = DisplayControlValueStore()
 
-        XCTAssertEqual(store.value(for: .init(displayID: displayID, kind: .brightness)).rawCurrent, 100)
-        XCTAssertEqual(store.value(for: .init(displayID: displayID, kind: .contrast)).rawCurrent, 75)
-        XCTAssertEqual(store.value(for: .init(displayID: displayID, kind: .volume)).rawCurrent, 12)
-        XCTAssertEqual(store.value(for: .init(displayID: displayID, kind: .mute)).rawCurrent, 2)
+        for kind in DisplayControlKind.allCases {
+            XCTAssertNil(store.value(for: .init(displayID: displayID, kind: kind)), "\(kind)")
+        }
     }
 
     func testObservedRangeControlsRawConversion() throws {
@@ -208,14 +207,34 @@ final class DisplayControlValueStoreTests: XCTestCase {
         XCTAssertEqual(try store.rawValue(for: key, normalized: 0.5), 40)
     }
 
-    func testMissingObservationProducesWritableFallbackCapability() {
-        var store = DisplayControlValueStore()
-        let key = DisplayControlValueKey(displayID: displayID, kind: .brightness)
+    func testFailedReadProducesWritableCapabilityWithUnknownValue() {
+        var store = DisplayControlValueStore(brightnessMemory: InMemoryDisplayBrightnessMemory())
 
+        for kind in DisplayControlKind.allCases {
+            let key = DisplayControlValueKey(displayID: displayID, kind: kind)
+            let capability = store.capability(for: key, observedValue: nil)
+
+            XCTAssertEqual(capability.status, .writeOnly, "\(kind)")
+            XCTAssertNil(capability.value, "\(kind)")
+        }
+    }
+
+    func testWriteToUnknownValueEstablishesKnownValue() throws {
+        var store = DisplayControlValueStore(brightnessMemory: InMemoryDisplayBrightnessMemory())
+        let key = DisplayControlValueKey(displayID: displayID, kind: .contrast)
+        XCTAssertNil(store.capability(for: key, observedValue: nil).value)
+
+        var hardwareWrites: [UInt16] = []
+        let written = try store.applyWrite(normalized: 0.4, for: key, force: false) { raw in
+            hardwareWrites.append(raw)
+            return true
+        }
+
+        XCTAssertEqual(hardwareWrites, [40])
+        XCTAssertEqual(written.normalized, 0.4, accuracy: 0.0001)
         let capability = store.capability(for: key, observedValue: nil)
-
         XCTAssertEqual(capability.status, .writeOnly)
-        XCTAssertEqual(capability.value?.rawCurrent, 100)
+        XCTAssertEqual(try XCTUnwrap(capability.value).normalized, 0.4, accuracy: 0.0001)
     }
 
     func testSuccessfulWriteUpdatesDeduplicationState() throws {
@@ -228,7 +247,7 @@ final class DisplayControlValueStoreTests: XCTestCase {
 
         XCTAssertFalse(store.shouldWrite(raw, for: key))
         XCTAssertTrue(store.shouldWrite(raw, for: key, force: true))
-        XCTAssertEqual(store.value(for: key).normalized, 0.4, accuracy: 0.001)
+        XCTAssertEqual(try XCTUnwrap(store.value(for: key)).normalized, 0.4, accuracy: 0.001)
     }
 
     func testObservedValueInvalidatesStaleSuccessfulWriteState() throws {
@@ -299,8 +318,8 @@ final class DisplayControlValueStoreTests: XCTestCase {
 
         XCTAssertTrue(store.shouldWrite(38, for: brightnessKey))
         XCTAssertFalse(store.shouldWrite(24, for: volumeKey))
-        XCTAssertEqual(store.value(for: brightnessKey).rawCurrent, 100)
-        XCTAssertEqual(store.value(for: volumeKey).rawCurrent, 24)
+        XCTAssertNil(store.value(for: brightnessKey))
+        XCTAssertEqual(store.value(for: volumeKey)?.rawCurrent, 24)
         XCTAssertEqual(try XCTUnwrap(memory.load(for: identity)), 0.38, accuracy: 0.0001)
     }
 }

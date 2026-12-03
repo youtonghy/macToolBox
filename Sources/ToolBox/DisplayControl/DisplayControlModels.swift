@@ -14,6 +14,10 @@ struct DisplayControlWriteOptions: OptionSet, Sendable, Equatable {
 protocol DisplayControlProviding: AnyObject {
     func snapshot() async throws -> DisplayControlSnapshot
     func refresh() async throws
+    /// Drops cached "capability read failed" results so the next snapshot
+    /// probes those displays again. Called on display reconfiguration and
+    /// wake, when a display that previously failed may now answer.
+    func invalidateCapabilityReadFailures() async
     func readValue(displayID: CGDirectDisplayID, kind: DisplayControlKind) async throws -> DisplayControlValue
     func writeValue(
         displayID: CGDirectDisplayID,
@@ -28,6 +32,8 @@ protocol DisplayControlProviding: AnyObject {
 }
 
 extension DisplayControlProviding {
+    func invalidateCapabilityReadFailures() async {}
+
     func writeValue(
         displayID: CGDirectDisplayID,
         kind: DisplayControlKind,

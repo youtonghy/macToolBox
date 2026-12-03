@@ -135,6 +135,10 @@ final class DisplayControlService: ObservableObject {
     private lazy var displayReconfigurationContext = DisplayControlReconfigurationContext(service: self)
 
     private var refreshTask: Task<Void, Never>?
+    /// Set by lifecycle refreshes and cleared once the provider has dropped
+    /// its failed capability reads, so a later plain refresh that cancels the
+    /// lifecycle one still performs the invalidation.
+    private var capabilityReadRetryPending = false
     private var refreshAfterWritesTask: Task<Void, Never>?
     private var refreshAfterWritesID: UUID?
     private var lifecycleRefreshTask: Task<Void, Never>?
@@ -234,12 +238,27 @@ final class DisplayControlService: ObservableObject {
     }
 
     func refresh() {
+        refresh(retryingCapabilityReads: false)
+    }
+
+    /// `retryingCapabilityReads` is set for display reconfiguration and wake
+    /// refreshes: the provider otherwise skips displays whose capability
+    /// read failed, because re-probing them on every refresh is slow.
+    private func refresh(retryingCapabilityReads: Bool) {
         guard !isSuspended else { return }
+        if retryingCapabilityReads {
+            capabilityReadRetryPending = true
+        }
 
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
             guard let self else { return }
             do {
+                if capabilityReadRetryPending {
+                    await provider.invalidateCapabilityReadFailures()
+                    try Task.checkCancellation()
+                    capabilityReadRetryPending = false
+                }
                 let next = try await provider.snapshot()
                 try Task.checkCancellation()
                 lastRefreshError = nil
@@ -437,7 +456,11 @@ final class DisplayControlService: ObservableObject {
 
     func stepValue(displayID: CGDirectDisplayID, kind: DisplayControlKind, delta: Double) {
         let key = ControlWriteKey(displayID: displayID, kind: kind)
-        let baseline = desiredValues[key] ?? snapshotValue(displayID: displayID, kind: kind) ?? 0
+        // With an unknown current value, step from the midpoint rather than
+        // an end of the range so a single key press cannot jump to 0 or 100%.
+        let baseline = desiredValues[key]
+            ?? snapshotValue(displayID: displayID, kind: kind)
+            ?? Self.unknownValueStepBaseline
         let next = Self.clamp(baseline + delta)
         if kind == .brightness {
             writeBrightness(displayID: displayID, normalizedValue: next)
@@ -965,7 +988,18 @@ final class DisplayControlService: ObservableObject {
                 if let value = capability.value {
                     seededControlValues[key] = value
                 }
-                guard !activeKeys.contains(key), let value = capability.value else { continue }
+                guard !activeKeys.contains(key) else { continue }
+                guard let value = capability.value else {
+                    // Unknown current value (e.g. a failed read after a
+                    // preset change reset it): drop the stale presentation
+                    // instead of showing an old number as current. A user
+                    // target still in flight keeps its value.
+                    if !userTargetKeys.contains(key) {
+                        desiredValues.removeValue(forKey: key)
+                        lastSuccessfulValues.removeValue(forKey: key)
+                    }
+                    continue
+                }
                 if userTargetKeys.contains(key) {
                     let step = Self.normalizedStep(for: value)
                     if capability.status == .available,
@@ -1202,7 +1236,7 @@ final class DisplayControlService: ObservableObject {
                 }
                 self.lifecycleRefreshTask = nil
                 self.lifecycleRefreshID = nil
-                self.refresh()
+                self.refresh(retryingCapabilityReads: true)
             } catch is CancellationError {
                 return
             } catch {
@@ -1251,6 +1285,8 @@ final class DisplayControlService: ObservableObject {
         seededControlValues.removeAll()
         lastSeedTokens.removeAll()
     }
+
+    static let unknownValueStepBaseline = 0.5
 
     private static func normalizedStep(for value: DisplayControlValue?) -> Double {
         guard let value, value.rawMaximum > value.rawMinimum else { return 0.01 }

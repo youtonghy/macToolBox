@@ -137,7 +137,7 @@ final class DarwinDisplayColorPresetProviderTests: XCTestCase {
         XCTAssertEqual(second.capabilityReadCount, 1)
     }
 
-    func testFailedCapabilityReadIsRetriedOnNextSnapshot() async throws {
+    func testFailedCapabilityReadIsNotRetriedOnNextSnapshot() async throws {
         let transport = PresetTestTransport(
             connectionToken: 10,
             capabilityResult: .failure(.transportFailure)
@@ -148,10 +148,77 @@ final class DarwinDisplayColorPresetProviderTests: XCTestCase {
         )
 
         _ = try await provider.snapshot()
+        let second = try await provider.snapshot()
+
+        XCTAssertEqual(transport.capabilityReadCount, 1)
+        XCTAssertEqual(second.displays.first?.colorPreset?.status, .unavailable)
+        XCTAssertFalse(transport.readCommands.contains(0x14))
+    }
+
+    func testFailedCapabilityReadIsRetriedAfterInvalidation() async throws {
+        let transport = PresetTestTransport(
+            connectionToken: 10,
+            capabilityResult: .failure(.transportFailure)
+        )
+        let provider = makeProvider(
+            displayName: "Other Display",
+            transport: { transport }
+        )
+
+        _ = try await provider.snapshot()
+        transport.capabilityResult = .success("vcp(10 14(0B 41))")
+        await provider.invalidateCapabilityReadFailures()
+        let recovered = try await provider.snapshot()
         _ = try await provider.snapshot()
 
         XCTAssertEqual(transport.capabilityReadCount, 2)
-        XCTAssertFalse(transport.readCommands.contains(0x14))
+        XCTAssertEqual(recovered.displays.first?.colorPreset?.status, .available)
+    }
+
+    func testFailedCapabilityReadIsRetriedAfterRetryInterval() async throws {
+        let transport = PresetTestTransport(
+            connectionToken: 10,
+            capabilityResult: .failure(.transportFailure)
+        )
+        var now: TimeInterval = 1_000
+        let provider = makeProvider(
+            displayName: "Other Display",
+            uptime: { now },
+            transport: { transport }
+        )
+
+        _ = try await provider.snapshot()
+        now += DarwinDisplayControlProvider.capabilityFailureRetryInterval - 1
+        _ = try await provider.snapshot()
+        XCTAssertEqual(transport.capabilityReadCount, 1)
+
+        now += 1
+        _ = try await provider.snapshot()
+        XCTAssertEqual(transport.capabilityReadCount, 2)
+    }
+
+    func testFailedCapabilityReadIsRetriedForNewConnection() async throws {
+        let first = PresetTestTransport(
+            connectionToken: 10,
+            capabilityResult: .failure(.transportFailure)
+        )
+        let second = PresetTestTransport(
+            connectionToken: 11,
+            capabilityResult: .success("vcp(10 14(0B 41))")
+        )
+        var current: PresetTestTransport = first
+        let provider = makeProvider(
+            displayName: "Other Display",
+            transport: { current }
+        )
+
+        _ = try await provider.snapshot()
+        current = second
+        let replugged = try await provider.snapshot()
+
+        XCTAssertEqual(first.capabilityReadCount, 1)
+        XCTAssertEqual(second.capabilityReadCount, 1)
+        XCTAssertEqual(replugged.displays.first?.colorPreset?.status, .available)
     }
 
     func testPresetWriteRejectsValueOutsideAdvertisedSubset() async throws {
@@ -438,6 +505,7 @@ final class DarwinDisplayColorPresetProviderTests: XCTestCase {
         identity: DisplayHardwareIdentity? = nil,
         displayName: String = "U2723QE",
         sleeper: @escaping (UInt64) -> Void = { _ in },
+        uptime: @escaping () -> TimeInterval = { 0 },
         transport: @escaping () -> DDCTransport?
     ) -> DarwinDisplayControlProvider {
         DarwinDisplayControlProvider(
@@ -450,7 +518,8 @@ final class DarwinDisplayColorPresetProviderTests: XCTestCase {
                 retryDelayNanos: 0,
                 maximumReadAttempts: 3
             ),
-            sleepNanos: sleeper
+            sleepNanos: sleeper,
+            uptime: uptime
         )
     }
 
