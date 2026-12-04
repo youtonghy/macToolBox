@@ -32,6 +32,9 @@ final class HardwarePowerLifecycleTests: XCTestCase {
         ), timestamp)
         XCTAssertNil(IOReportPowerSampler.channelTimestamp(
             ["RawElements": Data(repeating: 0, count: 31)] as CFDictionary
+        ))        // Unstamped elements (AppleCLPC) fall back to the wall-clock interval.
+        XCTAssertNil(IOReportPowerSampler.channelTimestamp(
+            ["RawElements": Data(repeating: 0, count: 64)] as CFDictionary
         ))
     }
 

@@ -11,26 +11,38 @@ final class IOReportPowerSampler {
     private var previousSample: CFDictionary?
     private var previousTimestamp: Date?
 
-    init() throws {
+    /// True when the live AppleCLPC counters are used instead of the Energy Model.
+    let usesCLPC: Bool
+
+    init(clpcDescriptors: [NSDictionary] = CLPCEnergyChannels.descriptors()) throws {
         self.functions = try IOReportFunctions()
 
-        let allChannels = try functions.copyAllChannels()
-        let channelItems = IOReportPowerSampler.channelItems(from: allChannels)
         var callbacks = kCFTypeArrayCallBacks
-        guard let selected = CFArrayCreateMutable(kCFAllocatorDefault, channelItems.count, &callbacks) else {
+        guard let selected = CFArrayCreateMutable(kCFAllocatorDefault, 0, &callbacks) else {
             throw IOReportPowerError.noEnergyChannels
         }
 
-        for item in channelItems {
-            let group = functions.channelGroup(item)
-            let subgroup = functions.channelSubgroup(item)
-            let channel = functions.channelName(item)
-            let unit = functions.channelUnit(item).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard IOReportPowerSampler.shouldSample(group: group, subgroup: subgroup, channel: channel, unit: unit) else {
-                continue
+        let allChannels: CFDictionary
+        if clpcDescriptors.isEmpty {
+            allChannels = try functions.copyAllChannels()
+            for item in IOReportPowerSampler.channelItems(from: allChannels) {
+                let group = functions.channelGroup(item)
+                let subgroup = functions.channelSubgroup(item)
+                let channel = functions.channelName(item)
+                let unit = functions.channelUnit(item).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard IOReportPowerSampler.shouldSample(group: group, subgroup: subgroup, channel: channel, unit: unit) else {
+                    continue
+                }
+                CFArrayAppendValue(selected, Unmanaged.passUnretained(item).toOpaque())
             }
-
-            CFArrayAppendValue(selected, Unmanaged.passUnretained(item).toOpaque())
+        } else {
+            // macOS 27 freezes the Energy Model for unentitled processes; the CLPC
+            // counters are not listed by IOReportCopyAllChannels, so subscribe to
+            // the synthesised descriptors only.
+            allChannels = NSDictionary() as CFDictionary
+            for descriptor in clpcDescriptors {
+                CFArrayAppendValue(selected, Unmanaged.passUnretained(descriptor).toOpaque())
+            }
         }
 
         guard CFArrayGetCount(selected) > 0 else {
@@ -39,7 +51,7 @@ final class IOReportPowerSampler {
 
         guard let mutable = CFDictionaryCreateMutableCopy(
             kCFAllocatorDefault,
-            CFDictionaryGetCount(allChannels),
+            CFDictionaryGetCount(allChannels) + 1,
             allChannels
         ) else {
             throw IOReportPowerError.noEnergyChannels
@@ -51,6 +63,7 @@ final class IOReportPowerSampler {
             Unmanaged.passUnretained(selected).toOpaque()
         )
 
+        self.usesCLPC = !clpcDescriptors.isEmpty
         self.channels = mutable
         self.selectedChannels = selected
         self.subscription = try functions.createSubscription(channels: self.channels)
@@ -93,7 +106,7 @@ final class IOReportPowerSampler {
             let group = functions.channelGroup(item)
             let channel = functions.channelName(item)
             let unit = functions.channelUnit(item).trimmingCharacters(in: .whitespacesAndNewlines)
-            guard group == "Energy Model" else { continue }
+            guard group == "Energy Model" || group == "CLPC" else { continue }
             let identity = Self.channelIdentity(item)
             guard let previousItem = previousItems[identity], let nextItem = nextItems[identity],
                   let interval = Self.sampleInterval(
@@ -103,6 +116,11 @@ final class IOReportPowerSampler {
                   ),
                   let watts = watts(from: item, unit: unit, elapsedMS: interval * 1_000.0) else {
                 reading.invalidChannels.append(channel)
+                continue
+            }
+
+            if group == "CLPC" {
+                reading.add(watts, kind: CLPCEnergyChannels.Kind(rawValue: channel))
                 continue
             }
 
@@ -149,10 +167,12 @@ final class IOReportPowerSampler {
     // IOReportElement.timestamp is mach_absolute_time(), at byte 24 of the
     // 64-byte element defined in Apple's IOReportTypes.h. An unchanged driver
     // timestamp is a stale sample, even when subtracting its counters yields 0.
+    // AppleCLPC leaves it at 0 (unstamped), so those use the wall-clock interval.
     static func channelTimestamp(_ item: CFDictionary) -> UInt64? {
         guard let data = (item as NSDictionary)["RawElements"] as? Data,
               data.count >= 64 else { return nil }
-        return data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 24, as: UInt64.self) }
+        let timestamp = data.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 24, as: UInt64.self) }
+        return timestamp == 0 ? nil : timestamp
     }
 
     static func sampleInterval(
@@ -217,6 +237,23 @@ struct IOReportPowerReading: Equatable {
     var cpuChannelCount: Int = 0
     var gpuChannelCount: Int = 0
     var invalidChannels: [String] = []
+
+    mutating func add(_ watts: Double, kind: CLPCEnergyChannels.Kind?) {
+        switch kind {
+        case .cpu:
+            cpuWatts += watts
+            cpuChannelCount += 1
+        case .gpu:
+            gpuWatts += watts
+            gpuChannelCount += 1
+        case .ane:
+            aneWatts += watts
+        case .dram:
+            dramWatts += watts
+        case nil:
+            break
+        }
+    }
 }
 
 enum IOReportPowerError: Error, LocalizedError {
