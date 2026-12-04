@@ -12,6 +12,8 @@
 
 在 M5 Max、macOS 27 build 26A5425a 的本机对照中，旧版采集代码单独运行仍为零；运行系统 powermetrics 后，旧代码的计数器才开始更新。代码相同、仅重新签名的 powermetrics 副本在 root 下也读到零，系统原版则读到正常 CPU 功耗。这强烈指向系统程序身份相关的差异，尚未确定具体内核检查。
 
+未授权模式在 macOS 27 上改读 AppleCLPC 的「Energy Counters」（CPU / GPU / ANE / DRAM，单位 nJ）。这组计数器不需要 root 或私有 entitlement，持续实时更新，但不能用 `IOReportCopyAllChannels` 枚举，需按 CLPC 驱动（`com.apple.driver.AppleT****CLPC`）查报告 ID 表合成通道描述（`Sources/ToolBox/Power/CLPCEnergyChannels.swift`，ID 来自 macmon，MIT 许可，按 macOS 27.2 生成）。驱动不在表中或系统不是 macOS 27 时，仍读 Energy Model；计数器冻结时显示不可用，不显示 0 W。CLPC 不提供 GPU SRAM 分项（界面不显示该项）；新的 macOS 大版本需重新核对报告 ID。
+
 授权模式直接运行 `/usr/bin/powermetrics --samplers cpu_power -f text -b 1 -i 1000 -n 5`，不依赖自定义辅助程序自行刷新受限计数器。CPU、GPU、ANE 和合计功耗来自同一份系统报告；不将 IOReport 的 DRAM/GPU SRAM 与这一来源混合。SMC 的整机功耗仍单独保留。
 
 ## 服务与权限

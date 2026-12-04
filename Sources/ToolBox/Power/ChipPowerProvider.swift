@@ -34,7 +34,10 @@ final class DarwinChipPowerProvider: ChipPowerProviding {
     }
 
     init(
-        samplerFactory: @escaping () throws -> any IOReportPowerSampling = { try IOReportPowerSampler() },
+        samplerFactory: @escaping () throws -> any IOReportPowerSampling = {
+            // Fall back to the Energy Model if the CLPC subscription is rejected.
+            do { return try IOReportPowerSampler() } catch { return try IOReportPowerSampler(clpcDescriptors: []) }
+        },
         smcReader: SMCSystemPowerReader = SMCSystemPowerReader(),
         authorizedModeEnabled: @escaping () -> Bool = {
             UserDefaults.standard.bool(forKey: PowerSamplingService.enabledKey)
