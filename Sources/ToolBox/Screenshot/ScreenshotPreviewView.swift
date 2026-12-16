@@ -184,6 +184,7 @@ final class ScreenshotEditorModel: ObservableObject {
         do {
             let payload = try AnnotationDraftBuilder.payload(
                 tool: draft.tool,
+                baseImage: state.document.baseImage,
                 start: draft.start,
                 current: draft.current,
                 points: draft.points,
@@ -209,6 +210,7 @@ final class ScreenshotEditorModel: ObservableObject {
         do {
             let payload = try AnnotationDraftBuilder.payload(
                 tool: .text,
+                baseImage: state.document.baseImage,
                 start: origin,
                 current: origin,
                 points: [],

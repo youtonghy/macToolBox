@@ -61,7 +61,11 @@ final class AnnotationCommandReducerTests: XCTestCase {
             ),
             ScreenshotAnnotation(payload: .stroke(points: [], isHighlighter: false), style: .default),
             ScreenshotAnnotation(
-                payload: .mosaic(rect: CGRect(x: 0, y: 0, width: 20, height: 20), blockSize: 0),
+                payload: .mosaic(
+                    rect: CGRect(x: 0, y: 0, width: 20, height: 20),
+                    blockSize: 0,
+                    fill: try MosaicFill(seed: 1, palette: [MosaicColor(red: 0, green: 0, blue: 0, alpha: 255)])
+                ),
                 style: .default
             ),
             ScreenshotAnnotation(

@@ -33,46 +33,98 @@ final class AnnotationRendererTests: XCTestCase {
         XCTAssertEqual(try pixel(in: image, x: 20, y: 15), RGBA(0, 0, 255, 255))
     }
 
-    func testMosaicSamplesImmutableBaseInsteadOfEarlierAnnotations() throws {
-        let base = try makeSplitImage(width: 20, height: 10)
+    func testMosaicFillsBlocksFromSeedAndPaletteWithoutReadingContent() throws {
+        let fill = try MosaicFill(seed: 7, palette: [
+            MosaicColor(red: 10, green: 20, blue: 30, alpha: 255),
+            MosaicColor(red: 200, green: 180, blue: 160, alpha: 255),
+        ])
         let green = AnnotationStyle(
             color: AnnotationColor(red: 0, green: 1, blue: 0, alpha: 1),
             lineWidth: 6,
             opacity: 1
         )
+        // Half opacity must not turn the mosaic into a see-through overlay.
+        let mosaic = ScreenshotAnnotation(
+            payload: .mosaic(rect: CGRect(x: 0, y: 0, width: 20, height: 20), blockSize: 10, fill: fill),
+            style: AnnotationStyle(color: green.color, lineWidth: 1, opacity: 0.5)
+        )
+        let line = ScreenshotAnnotation(payload: .line(start: CGPoint(x: 0, y: 5), end: CGPoint(x: 19, y: 5)), style: green)
+        let split = ScreenshotDocument(
+            baseImage: CGImageScreenshotSource(image: try makeSplitImage(width: 20, height: 20)),
+            annotations: [line, mosaic]
+        )
+        let quadrants = ScreenshotDocument(
+            baseImage: CGImageScreenshotSource(image: try makeQuadrantImage(width: 20, height: 20)),
+            annotations: [mosaic]
+        )
+
+        let first = try AnnotationRenderer().render(document: split)
+        let second = try AnnotationRenderer().render(document: quadrants)
+
+        for (column, row) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let expected = fill.color(column: column, row: row)
+            let rgba = RGBA(expected.red, expected.green, expected.blue, expected.alpha)
+            XCTAssertEqual(try pixel(in: first, x: column * 10 + 5, y: row * 10 + 5), rgba)
+            XCTAssertEqual(try pixel(in: second, x: column * 10 + 5, y: row * 10 + 5), rgba)
+        }
+    }
+
+    func testMosaicReplacesBasePixelsEvenWithTranslucentPalette() throws {
+        let fill = try MosaicFill(seed: 1, palette: [MosaicColor(red: 0, green: 0, blue: 0, alpha: 0)])
         let document = ScreenshotDocument(
-            baseImage: CGImageScreenshotSource(image: base),
+            baseImage: CGImageScreenshotSource(image: try makeSplitImage(width: 20, height: 10)),
             annotations: [
-                ScreenshotAnnotation(payload: .line(start: CGPoint(x: 0, y: 5), end: CGPoint(x: 19, y: 5)), style: green),
-                ScreenshotAnnotation(payload: .mosaic(rect: CGRect(x: 0, y: 0, width: 20, height: 10), blockSize: 10), style: .default),
+                ScreenshotAnnotation(
+                    payload: .mosaic(rect: CGRect(x: 0.5, y: 0.5, width: 9, height: 9), blockSize: 4, fill: fill),
+                    style: .default
+                ),
             ]
         )
 
         let image = try AnnotationRenderer().render(document: document)
 
-        XCTAssertEqual(try pixel(in: image, x: 5, y: 5), RGBA(255, 0, 0, 255))
+        // Partially covered edge pixels are replaced outright, not faded.
+        XCTAssertEqual(try pixel(in: image, x: 0, y: 0), RGBA(0, 0, 0, 0))
+        XCTAssertEqual(try pixel(in: image, x: 9, y: 9), RGBA(0, 0, 0, 0))
+        XCTAssertEqual(try pixel(in: image, x: 5, y: 5), RGBA(0, 0, 0, 0))
         XCTAssertEqual(try pixel(in: image, x: 15, y: 5), RGBA(0, 0, 255, 255))
     }
 
     func testBandRenderingKeepsMosaicGridContinuous() throws {
         let base = try makeSplitImage(width: 20, height: 20)
+        let fill = try MosaicFill.sample(
+            source: CGImageScreenshotSource(image: try makeGradientImage(width: 64, height: 4)),
+            rect: CGRect(x: 0, y: 0, width: 64, height: 4),
+            seed: 42
+        )
         let annotation = ScreenshotAnnotation(
-            payload: .mosaic(rect: CGRect(x: 0, y: 0, width: 20, height: 20), blockSize: 6),
+            payload: .mosaic(rect: CGRect(x: 0, y: 0, width: 20, height: 20), blockSize: 6, fill: fill),
             style: .default
         )
         let document = ScreenshotDocument(baseImage: CGImageScreenshotSource(image: base), annotations: [annotation])
         let renderer = AnnotationRenderer(maximumBandBytes: 1_000)
 
+        let whole = try AnnotationRenderer().render(document: document)
         let top = try renderer.renderBand(document: document, pixelRect: CGRect(x: 0, y: 0, width: 20, height: 10))
         let bottom = try renderer.renderBand(document: document, pixelRect: CGRect(x: 0, y: 10, width: 20, height: 10))
 
-        XCTAssertEqual(try pixel(in: top, x: 2, y: 8), try pixel(in: bottom, x: 2, y: 2))
+        for y in 0..<20 {
+            for x in 0..<20 {
+                let banded = y < 10 ? try pixel(in: top, x: x, y: y) : try pixel(in: bottom, x: x, y: y - 10)
+                XCTAssertEqual(banded, try pixel(in: whole, x: x, y: y), "(\(x), \(y))")
+            }
+        }
+        XCTAssertNotEqual(try pixel(in: whole, x: 2, y: 2), try pixel(in: whole, x: 2, y: 14))
     }
 
-    func testBandRenderingOnlyRequestsVisibleMosaicBlocks() throws {
+    func testBandRenderingNeverReadsBasePixelsForMosaic() throws {
         let source = RecordingImageSource(width: 100, height: 10_000)
         let annotation = ScreenshotAnnotation(
-            payload: .mosaic(rect: CGRect(x: 0, y: 0, width: 100, height: 10_000), blockSize: 10),
+            payload: .mosaic(
+                rect: CGRect(x: 0, y: 0, width: 100, height: 10_000),
+                blockSize: 10,
+                fill: try MosaicFill(seed: 3, palette: [MosaicColor(red: 9, green: 9, blue: 9, alpha: 255)])
+            ),
             style: .default
         )
         let document = ScreenshotDocument(baseImage: source, annotations: [annotation])
@@ -82,7 +134,63 @@ final class AnnotationRendererTests: XCTestCase {
             pixelRect: CGRect(x: 0, y: 5_000, width: 100, height: 100)
         )
 
-        XCTAssertEqual(source.requestCount, 2)
+        // Only the band's own base read; the mosaic draws from its fill alone.
+        XCTAssertEqual(source.requestCount, 1)
+    }
+
+    func testMosaicFillKeepsOnlyTheSetOfColorsNotTheirLayout() throws {
+        let rect = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let split = try MosaicFill.sample(
+            source: CGImageScreenshotSource(image: try makeSplitImage(width: 200, height: 200)),
+            rect: rect,
+            seed: 5
+        )
+        let stripes = try MosaicFill.sample(
+            source: CGImageScreenshotSource(image: try makeStripedImage(width: 200, height: 200, redRows: 3)),
+            rect: rect,
+            seed: 5
+        )
+
+        // No blended or averaged colours, and nothing that tells a half-and-half
+        // split from a thin stripe.
+        XCTAssertEqual(split.palette, [
+            MosaicColor(red: 0, green: 0, blue: 255, alpha: 255),
+            MosaicColor(red: 255, green: 0, blue: 0, alpha: 255),
+        ])
+        XCTAssertEqual(stripes, split)
+    }
+
+    func testMosaicFillBoundsPaletteAndSourceReads() throws {
+        let gradient = try MosaicFill.sample(
+            source: CGImageScreenshotSource(image: try makeGradientImage(width: 256, height: 4)),
+            rect: CGRect(x: 0, y: 0, width: 256, height: 4)
+        )
+        XCTAssertEqual(gradient.palette.count, MosaicFill.maximumPaletteCount)
+        XCTAssertEqual(Set(gradient.palette).count, MosaicFill.maximumPaletteCount)
+
+        let source = RecordingImageSource(width: 100, height: 10_000)
+        _ = try MosaicFill.sample(source: source, rect: CGRect(x: 0, y: 0, width: 100, height: 10_000))
+        XCTAssertEqual(source.requestCount, MosaicFill.maximumSamplesPerAxis)
+        XCTAssertEqual(source.maximumRequestedBytes, 100 * 4)
+
+        XCTAssertThrowsError(try MosaicFill.sample(source: source, rect: CGRect(x: 200, y: 0, width: 10, height: 10)))
+        XCTAssertThrowsError(try MosaicFill(seed: 0, palette: []))
+    }
+
+    func testMosaicBlockColorsDependOnSeed() throws {
+        let palette = [
+            MosaicColor(red: 0, green: 0, blue: 0, alpha: 255),
+            MosaicColor(red: 255, green: 255, blue: 255, alpha: 255),
+        ]
+        let first = try MosaicFill(seed: 1, palette: palette)
+        let second = try MosaicFill(seed: 2, palette: palette)
+        let blocks = (0..<64).map { (column: $0 % 8, row: $0 / 8) }
+
+        XCTAssertEqual(blocks.map { first.color(column: $0.column, row: $0.row) },
+                       blocks.map { first.color(column: $0.column, row: $0.row) })
+        XCTAssertNotEqual(blocks.map { first.color(column: $0.column, row: $0.row) },
+                          blocks.map { second.color(column: $0.column, row: $0.row) })
+        XCTAssertGreaterThan(Set(blocks.map { first.color(column: $0.column, row: $0.row) }).count, 16)
     }
 
     func testPNGExporterWritesDimensionsAndAlpha() throws {
@@ -334,6 +442,29 @@ final class AnnotationRendererTests: XCTestCase {
         context.fill(CGRect(x: 0, y: 0, width: width / 2, height: height))
         context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
         context.fill(CGRect(x: width / 2, y: 0, width: width / 2, height: height))
+        guard let image = context.makeImage() else { throw TestError.image }
+        return image
+    }
+
+    /// Red rows at the top, blue everywhere else.
+    private func makeStripedImage(width: Int, height: Int, redRows: Int) throws -> CGImage {
+        let context = try makeContext(width: width, height: height)
+        context.setFillColor(red: 0, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
+        context.fill(CGRect(x: 0, y: height - redRows, width: width, height: redRows))
+        guard let image = context.makeImage() else { throw TestError.image }
+        return image
+    }
+
+    /// One distinct gray per column.
+    private func makeGradientImage(width: Int, height: Int) throws -> CGImage {
+        let context = try makeContext(width: width, height: height)
+        for column in 0..<width {
+            let gray = CGFloat(column % 256) / 255
+            context.setFillColor(red: gray, green: gray, blue: gray, alpha: 1)
+            context.fill(CGRect(x: column, y: 0, width: 1, height: height))
+        }
         guard let image = context.makeImage() else { throw TestError.image }
         return image
     }

@@ -3,6 +3,16 @@ import XCTest
 @testable import ToolBoxCore
 
 final class ScreenshotCanvasInteractionTests: XCTestCase {
+    private let baseImage = CGImageScreenshotSource(image: CGContext(
+        data: nil,
+        width: 100,
+        height: 100,
+        bitsPerComponent: 8,
+        bytesPerRow: 400,
+        space: CGColorSpace(name: CGColorSpace.sRGB)!,
+        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+    )!.makeImage()!)
+
     func testAspectFitTransformRoundTripsImagePoints() throws {
         let transform = try ScreenshotCanvasTransform(
             imageSize: CGSize(width: 1_000, height: 500),
@@ -34,6 +44,7 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
     func testDraftBuilderStandardizesDraggedRects() throws {
         let payload = try AnnotationDraftBuilder.payload(
             tool: .rectangle,
+            baseImage: baseImage,
             start: CGPoint(x: 80, y: 60),
             current: CGPoint(x: 20, y: 10),
             points: []
@@ -47,6 +58,7 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
         XCTAssertEqual(
             try AnnotationDraftBuilder.payload(
                 tool: .pen,
+                baseImage: baseImage,
                 start: points[0],
                 current: points[1],
                 points: points
@@ -56,6 +68,7 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
         XCTAssertEqual(
             try AnnotationDraftBuilder.payload(
                 tool: .highlighter,
+                baseImage: baseImage,
                 start: points[0],
                 current: points[1],
                 points: points
@@ -65,6 +78,7 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
         XCTAssertEqual(
             try AnnotationDraftBuilder.payload(
                 tool: .text,
+                baseImage: baseImage,
                 start: CGPoint(x: 10, y: 20),
                 current: CGPoint(x: 10, y: 20),
                 points: [],
@@ -75,6 +89,7 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
         XCTAssertEqual(
             try AnnotationDraftBuilder.payload(
                 tool: .numberedMarker,
+                baseImage: baseImage,
                 start: CGPoint(x: 10, y: 20),
                 current: CGPoint(x: 10, y: 20),
                 points: [],
@@ -84,10 +99,28 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
         )
     }
 
+    func testDraftBuilderSamplesMosaicFillFromBaseImage() throws {
+        let payload = try AnnotationDraftBuilder.payload(
+            tool: .mosaic,
+            baseImage: baseImage,
+            start: CGPoint(x: 60, y: 40),
+            current: CGPoint(x: 10, y: 10),
+            points: []
+        )
+
+        guard case let .mosaic(rect, blockSize, fill) = payload else {
+            return XCTFail("Expected a mosaic payload")
+        }
+        XCTAssertEqual(rect, CGRect(x: 10, y: 10, width: 50, height: 30))
+        XCTAssertEqual(blockSize, 12)
+        XCTAssertEqual(fill.palette, [MosaicColor(red: 0, green: 0, blue: 0, alpha: 0)])
+    }
+
     func testDraftBuilderRejectsDegenerateShapesAndMissingText() {
         XCTAssertThrowsError(
             try AnnotationDraftBuilder.payload(
                 tool: .arrow,
+                baseImage: baseImage,
                 start: CGPoint(x: 10, y: 10),
                 current: CGPoint(x: 10, y: 10),
                 points: []
@@ -96,6 +129,7 @@ final class ScreenshotCanvasInteractionTests: XCTestCase {
         XCTAssertThrowsError(
             try AnnotationDraftBuilder.payload(
                 tool: .text,
+                baseImage: baseImage,
                 start: .zero,
                 current: .zero,
                 points: []

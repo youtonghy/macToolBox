@@ -135,7 +135,7 @@ enum AnnotationCommandReducer {
         case let .similarPixels(rect, _):
             try validate(rect: rect, in: bounds)
             try validate(rect: rect.applying(item.transform), in: bounds)
-        case let .mosaic(rect, blockSize):
+        case let .mosaic(rect, blockSize, _):
             guard blockSize > 0 else { throw AnnotationError.invalidGeometry }
             try validate(rect: rect, in: bounds)
             try validate(rect: rect.applying(item.transform), in: bounds)

@@ -91,7 +91,7 @@ struct AnnotationRenderer {
         configureTopLeftCoordinates(context, height: height, pixelRect: pixelRect)
 
         for annotation in document.annotations {
-            try draw(annotation, source: document.baseImage, visiblePixelRect: pixelRect, in: context)
+            try draw(annotation, visiblePixelRect: pixelRect, in: context)
         }
 
         guard let image = context.makeImage() else {
@@ -123,7 +123,6 @@ struct AnnotationRenderer {
 
     private func draw(
         _ annotation: ScreenshotAnnotation,
-        source: ScreenshotImageSource,
         visiblePixelRect: CGRect,
         in context: CGContext
     ) throws {
@@ -167,11 +166,11 @@ struct AnnotationRenderer {
             context.translateBy(x: destination.minX, y: destination.maxY)
             context.scaleBy(x: 1, y: -1)
             context.draw(pixels, in: CGRect(origin: .zero, size: destination.size))
-        case let .mosaic(rect, blockSize):
+        case let .mosaic(rect, blockSize, fill):
             try drawMosaic(
                 rect: rect,
                 blockSize: blockSize,
-                source: source,
+                fill: fill,
                 visiblePixelRect: visiblePixelRect.applying(annotation.transform.inverted()),
                 in: context
             )
@@ -261,49 +260,76 @@ struct AnnotationRenderer {
         context.restoreGState()
     }
 
+    /// Fills the grid from `fill` alone; the pixels underneath are never read,
+    /// so nothing about them survives in the output.
     private func drawMosaic(
         rect: CGRect,
         blockSize: Int,
-        source: ScreenshotImageSource,
+        fill: MosaicFill,
         visiblePixelRect: CGRect,
         in context: CGContext
     ) throws {
         context.saveGState()
         defer { context.restoreGState() }
-        context.clip(to: rect)
-        context.interpolationQuality = .none
+        // Whole pixels only: an antialiased edge would keep a faded row of the content.
+        let area = rect.integral
         let step = CGFloat(blockSize)
-        let visible = rect.intersection(visiblePixelRect)
+        let visible = area.intersection(visiblePixelRect)
         guard !visible.isNull, !visible.isEmpty else { return }
-        let firstColumn = floor((visible.minX - rect.minX) / step)
-        let firstRow = floor((visible.minY - rect.minY) / step)
-        let lastColumn = ceil((visible.maxX - rect.minX) / step)
-        let lastRow = ceil((visible.maxY - rect.minY) / step)
-        let columnCount = max(1, Int(lastColumn - firstColumn))
-        let rowCount = max(1, Int(lastRow - firstRow))
-        guard let thumbnailBytes = multipliedWithoutOverflow(columnCount, rowCount, 4),
-              thumbnailBytes <= maximumBandBytes,
-              let thumbnailContext = makeContext(width: columnCount, height: rowCount)
+        let firstColumn = Int(floor((visible.minX - area.minX) / step))
+        let firstRow = Int(floor((visible.minY - area.minY) / step))
+        let columnCount = max(1, Int(ceil((visible.maxX - area.minX) / step)) - firstColumn)
+        let rowCount = max(1, Int(ceil((visible.maxY - area.minY) / step)) - firstRow)
+        guard let byteCount = multipliedWithoutOverflow(columnCount, rowCount, 4),
+              byteCount <= maximumBandBytes
         else {
             throw AnnotationRenderError.bandTooLarge
         }
 
-        let gridRect = CGRect(
-            x: rect.minX + firstColumn * step,
-            y: rect.minY + firstRow * step,
-            width: min(rect.maxX, rect.minX + lastColumn * step) - (rect.minX + firstColumn * step),
-            height: min(rect.maxY, rect.minY + lastRow * step) - (rect.minY + firstRow * step)
-        )
-        let basePixels = try source.copyPixels(in: gridRect)
-        thumbnailContext.interpolationQuality = .medium
-        thumbnailContext.draw(
-            basePixels,
-            in: CGRect(x: 0, y: 0, width: columnCount, height: rowCount)
-        )
-        guard let thumbnail = thumbnailContext.makeImage() else {
+        var bytes = [UInt8](repeating: 0, count: byteCount)
+        for row in 0..<rowCount {
+            for column in 0..<columnCount {
+                let color = fill.color(column: firstColumn + column, row: firstRow + row)
+                let offset = (row * columnCount + column) * 4
+                bytes[offset] = color.red
+                bytes[offset + 1] = color.green
+                bytes[offset + 2] = color.blue
+                bytes[offset + 3] = color.alpha
+            }
+        }
+        guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+              let blocks = CGImage(
+                  width: columnCount,
+                  height: rowCount,
+                  bitsPerComponent: 8,
+                  bitsPerPixel: 32,
+                  bytesPerRow: columnCount * 4,
+                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  provider: provider,
+                  decode: nil,
+                  shouldInterpolate: false,
+                  intent: .defaultIntent
+              )
+        else {
             throw AnnotationRenderError.imageCreationFailed
         }
-        context.draw(thumbnail, in: gridRect)
+
+        context.clip(to: area)
+        // Replace rather than blend: a translucent block must not let the base show through.
+        context.setAlpha(1)
+        context.setBlendMode(.copy)
+        context.interpolationQuality = .none
+        // Undo the annotation flip so the first data row is the grid's top row.
+        context.translateBy(
+            x: area.minX + CGFloat(firstColumn) * step,
+            y: area.minY + CGFloat(firstRow + rowCount) * step
+        )
+        context.scaleBy(x: 1, y: -1)
+        context.draw(
+            blocks,
+            in: CGRect(x: 0, y: 0, width: CGFloat(columnCount) * step, height: CGFloat(rowCount) * step)
+        )
     }
 
     private func drawMarker(
