@@ -123,8 +123,8 @@ struct ScreenshotEditorPreviewBuilder: Sendable {
             let displayPatch = ScreenshotPixelPatch(image: patch.preview?.baseImage ?? patch.image,
                                                    sensitivity: patch.sensitivity, changedPixelCount: patch.changedPixelCount)
             return .similarPixels(rect: rect(value), patch: displayPatch)
-        case let .mosaic(value, blockSize):
-            return .mosaic(rect: rect(value), blockSize: max(1, Int((CGFloat(blockSize) * scale).rounded())))
+        case let .mosaic(value, blockSize, fill):
+            return .mosaic(rect: rect(value), blockSize: max(1, Int((CGFloat(blockSize) * scale).rounded())), fill: fill)
         case let .numberedMarker(center, number):
             return .numberedMarker(center: point(center), number: number)
         }

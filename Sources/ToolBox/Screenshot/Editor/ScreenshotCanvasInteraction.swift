@@ -181,6 +181,7 @@ struct ScreenshotCanvasTransform: Equatable, Sendable {
 enum AnnotationDraftBuilder {
     static func payload(
         tool: ScreenshotAnnotationTool,
+        baseImage: ScreenshotImageSource,
         start: CGPoint,
         current: CGPoint,
         points: [CGPoint],
@@ -222,7 +223,11 @@ enum AnnotationDraftBuilder {
             )
         case .mosaic:
             try requireArea(dragRect)
-            return .mosaic(rect: dragRect, blockSize: 12)
+            return .mosaic(
+                rect: dragRect,
+                blockSize: 12,
+                fill: try MosaicFill.sample(source: baseImage, rect: dragRect)
+            )
         case .numberedMarker:
             guard markerNumber > 0 else { throw AnnotationError.invalidGeometry }
             return .numberedMarker(center: start, number: markerNumber)

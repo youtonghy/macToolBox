@@ -35,7 +35,7 @@ enum ScreenshotAnnotationPayload: Equatable, Sendable {
     case stroke(points: [CGPoint], isHighlighter: Bool)
     case text(TextAnnotation)
     case similarPixels(rect: CGRect, patch: ScreenshotPixelPatch)
-    case mosaic(rect: CGRect, blockSize: Int)
+    case mosaic(rect: CGRect, blockSize: Int, fill: MosaicFill)
     case numberedMarker(center: CGPoint, number: Int)
 }
 struct ScreenshotAnnotation: Equatable, Identifiable, Sendable {
